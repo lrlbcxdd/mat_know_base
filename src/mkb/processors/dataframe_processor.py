@@ -3,6 +3,7 @@ Processor for dataframe files: CSV, XLSX, JSON with tabular data, etc.
 Detects tabular structure and converts to standardized formats.
 """
 
+import csv
 import io
 import json
 import logging
@@ -88,17 +89,15 @@ class CSVProcessor(DataframeProcessor):
     @staticmethod
     def _detect_delimiter(text: str, sample_lines: int = 5) -> str:
         """Auto-detect CSV delimiter from sample."""
-        delimiters = [",", ";", "\t", "|", " "]
-        lines = text.split("\n")[:sample_lines]
-        
-        delimiter_counts = {}
-        for delim in delimiters:
-            delimiter_counts[delim] = sum(
-                line.count(delim) for line in lines if line
-            )
-        
-        # Return most common delimiter (or default to comma)
-        return max(delimiter_counts, key=delimiter_counts.get) or ","
+        sample = "\n".join(text.splitlines()[:sample_lines])
+        try:
+            # Sniffer considers field consistency and quoted values; counting
+            # characters mistakes spaces inside a cell for column separators.
+            return csv.Sniffer().sniff(sample, delimiters=",;\t| ").delimiter
+        except csv.Error:
+            counts = {delimiter: sample.count(delimiter) for delimiter in (",", ";", "\t", "|")}
+            return max(counts, key=counts.get) if any(counts.values()) else ","
+
 
 
 class ExcelProcessor(DataframeProcessor):

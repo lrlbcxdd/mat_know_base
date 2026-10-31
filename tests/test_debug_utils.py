@@ -13,7 +13,7 @@ from mkb.db.models import ProcessingType
 def test_inspect_manual_processed_dir_prefers_markdown_and_tracks_artifacts(tmp_path: Path):
     processed_dir = tmp_path / "processed"
     (processed_dir / "images").mkdir(parents=True)
-    (processed_dir / "paper.md").write_text("# Hello\n", encoding="utf-8")
+    (processed_dir / "paper.md").write_bytes(b"# Hello\n")
     (processed_dir / "images" / "fig1.png").write_bytes(b"png-bytes")
 
     info = _inspect_manual_processed_dir(processed_dir)

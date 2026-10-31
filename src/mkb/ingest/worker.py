@@ -8,6 +8,7 @@ research projects in PostgreSQL.
 
 import hashlib
 import logging
+import os
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,11 @@ def sha256_file(path: Path) -> str:
 
 
 def detect_mime(path: Path) -> str:
+    if os.name == "nt":
+        # The Windows libmagic DLL cannot reliably open Unicode paths.
+        # Python opens the file; libmagic only receives a bounded byte sample.
+        with path.open("rb") as source:
+            return magic.from_buffer(source.read(64 * 1024), mime=True)
     return magic.from_file(str(path), mime=True)
 
 

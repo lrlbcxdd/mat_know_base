@@ -133,7 +133,7 @@ async def _run_async(
         version=next_version,
     )
 
-    runner = AgentRunner(agent=build_workflow_extractor(runtime, model), app_name=APP_NAME)
+    runner = AgentRunner(agent=build_workflow_extractor(runtime, model), app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "workflow_extract"})
     session_id = f"raw_workflow_{eid}"
     await runner.create_session(session_id)
     checkpoint_summary = str(checkpoint.get("summary") or "").strip()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import stat
 import zipfile
 
@@ -133,7 +134,39 @@ def test_runtime_settings_are_replaced_atomically_with_owner_only_permissions(tm
 
     runtime_settings.update_settings({"mineru_api_token": "recognizable-fake-token"})
 
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert runtime_settings.get_setting("mineru_api_token") == "recognizable-fake-token"
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+        get_security = advapi.GetFileSecurityW
+        get_security.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p,
+                                 wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        get_security.restype = wintypes.BOOL
+        required = wintypes.DWORD()
+        get_security(str(path), 4, None, 0, ctypes.byref(required))
+        descriptor = ctypes.create_string_buffer(required.value)
+        assert get_security(str(path), 4, descriptor, required, ctypes.byref(required))
+        convert = advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW
+        convert.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                            ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(wintypes.DWORD)]
+        convert.restype = wintypes.BOOL
+        rendered = wintypes.LPWSTR()
+        assert convert(descriptor, 1, 4, ctypes.byref(rendered), None)
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.LocalFree.argtypes = [ctypes.c_void_p]
+        kernel.LocalFree.restype = ctypes.c_void_p
+        try:
+            assert rendered.value == "D:P(A;;FA;;;OW)"
+        finally:
+            kernel.LocalFree(ctypes.cast(rendered, ctypes.c_void_p))
+    else:
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    # Replacing an existing protected file must also succeed.
+    runtime_settings.update_settings({"mineru_api_timeout": 120})
+    assert runtime_settings.get_setting("mineru_api_token") == "recognizable-fake-token"
+    assert runtime_settings.get_setting("mineru_api_timeout") == 120
     assert not list(tmp_path.glob(".runtime_settings.json.*"))
 
 

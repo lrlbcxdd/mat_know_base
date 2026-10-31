@@ -47,7 +47,7 @@ async def _run_fixer_async(
     if runtime is None:
         raise ValueError("Projection fixing requires an explicit AgentRuntime")
     agent = build_fixer_agent(runtime, model)
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "projection_fix"})
 
     session_id = f"fixer_{project_id}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)

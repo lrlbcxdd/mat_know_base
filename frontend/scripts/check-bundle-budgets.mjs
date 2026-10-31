@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const assetsDir = new URL('../dist/assets/', import.meta.url)
 const budgets = {
@@ -11,7 +12,7 @@ const budgets = {
 const failures = []
 for (const name of readdirSync(assetsDir)) {
   if (!/\.(js|mjs)$/.test(name)) continue
-  const compressedBytes = gzipSync(readFileSync(join(assetsDir.pathname, name))).byteLength
+  const compressedBytes = gzipSync(readFileSync(join(fileURLToPath(assetsDir), name))).byteLength
   const limit = name.startsWith('pdf.worker.')
     ? budgets.pdfWorkerGzipBytes
     : budgets.chunkGzipBytes

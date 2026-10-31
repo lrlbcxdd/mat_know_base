@@ -48,7 +48,7 @@ async def run_review_pass(
     if runtime is None:
         raise ValueError("Review requires an explicit AgentRuntime")
     agent = build_review_agent(runtime, model)
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "frame_review"})
 
     session_id = f"review_{project_id}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)

@@ -9,6 +9,8 @@ from __future__ import annotations
 import queue
 import threading
 import uuid
+
+from mkb.trace_context import trace_scope
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -148,7 +150,10 @@ class JobManager:
                     return
                 q.put({"type": "running"})
                 q.put({"type": "progress", "message": f"Started {label.lower()}"})
-                result = target(*worker_args, **worker_kwargs)
+                trace_projects = worker_kwargs.get("project_ids") or ([project_id] if project_id and project_id != "__upload__" else [])
+                with trace_scope(job_id=job_id, parent_trace_id="job:" + job_id,
+                                 project_ids=[str(p) for p in trace_projects], stage=kind):
+                    result = target(*worker_args, **worker_kwargs)
                 q.put({"type": "done", "result": result})
             except JobCancelled:
                 q.put({"type": "cancelled"})

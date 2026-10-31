@@ -13,6 +13,7 @@ const NAV_ITEMS: { page: Page; label: string; icon: string }[] = [
   { page: 'spaces',      label: 'Spaces',              icon: '🗂️' },
   { page: 'skills',      label: 'Skills',              icon: '🧠' },
   { page: 'feedback',    label: 'Feedback',            icon: '💬' },
+  { page: 'traces',      label: 'Traces',              icon: '🔎' },
   { page: 'settings',    label: 'Settings',            icon: '⚙️' },
 ]
 

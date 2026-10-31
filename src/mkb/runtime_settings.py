@@ -61,6 +61,32 @@ def _load_raw() -> dict[str, Any]:
         return {}
 
 
+def _restrict_windows_file(path: Path) -> None:
+    """Apply an owner-only protected DACL, the Windows equivalent of 0600."""
+    import ctypes
+    from ctypes import wintypes
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    convert = advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+    convert.restype = wintypes.BOOL
+    set_security = advapi.SetFileSecurityW
+    set_security.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p]
+    set_security.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+    descriptor = ctypes.c_void_p()
+    # OW is the current owner; P disables inherited access-control entries.
+    if not convert("D:P(A;;FA;;;OW)", 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not set_security(str(path), 0x80000004, descriptor):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.LocalFree(descriptor)
+
+
 def _save_raw(data: dict[str, Any]) -> None:
     """Atomically replace the settings file with owner-only permissions."""
     path = _settings_path()
@@ -69,13 +95,17 @@ def _save_raw(data: dict[str, Any]) -> None:
     fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
     try:
-        os.fchmod(fd, 0o600)
+        if os.name == "nt":
+            _restrict_windows_file(temporary)
+        else:
+            os.fchmod(fd, 0o600)
         with os.fdopen(fd, "wb") as output:
             output.write(payload)
             output.flush()
             os.fsync(output.fileno())
         os.replace(temporary, path)
-        os.chmod(path, 0o600)
+        if os.name != "nt":
+            os.chmod(path, 0o600)
     except Exception:
         try:
             os.close(fd)

@@ -111,6 +111,7 @@ async def _run_async(project_id: uuid.UUID, raw_extraction_id: uuid.UUID | None,
         agent=build_workflow_canonicalizer(runtime, model),
         app_name=APP_NAME,
         max_llm_calls=max_llm_calls,
+        trace_context={"project_ids": [str(project_id)], "stage": "workflow_canonicalization"},
     )
     await runner.create_session(f"canonical_{cid}")
     checkpoint_summary = str(checkpoint.get("summary") or "").strip()

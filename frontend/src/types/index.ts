@@ -474,4 +474,4 @@ export interface UploadExpandResponse {
 
 // ─── UI ───────────────────────────────────────────────────────────────────────
 
-export type Page = 'assistant' | 'projects' | 'frames' | 'graph' | 'projections' | 'feedback' | 'spaces' | 'skills' | 'settings'
+export type Page = 'assistant' | 'projects' | 'frames' | 'graph' | 'projections' | 'feedback' | 'spaces' | 'skills' | 'settings' | 'traces'

@@ -10,6 +10,12 @@ from typing import Any
 from mkb.exceptions import ConflictError, NotFoundError
 from mkb.models import Job
 from mkb.ports import Capabilities
+from mkb.services.trace_jobs import list_persisted_job_rows
+
+
+def list_trace_job_rows(database, project_id: str | None = None) -> list[dict]:
+    """Expose persisted job rows through the Web adapter for trace inspection."""
+    return list_persisted_job_rows(database, project_id)
 
 
 def _datetime(value: Any) -> datetime | None:

@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 import json
 import uuid
+
+from mkb.trace_context import annotate_operation, record_post_processor
 from typing import Any
 
 from google.adk.agents import Agent
@@ -200,6 +202,7 @@ def _apply_script_patch(script_decision: dict, *, runtime: AgentRuntime) -> dict
     return result
 
 
+@record_post_processor
 async def _run_review_async(
     space_id: uuid.UUID,
     project_id: uuid.UUID,
@@ -252,6 +255,7 @@ async def _run_review_async(
         space_name = space.name
         space_purpose = getattr(space, "purpose", None)
         selected_reviewer_id, processor_prompt, tool_groups, skill_ids, processor = _processor_runtime(space, reviewer_id)
+        annotate_operation(processor_id=selected_reviewer_id, processor_name=processor.get("name"))
 
         if progress_callback:
             progress_callback({
@@ -315,7 +319,7 @@ async def _run_review_async(
         skill_ids=skill_ids,
         output_columns=processor.get("output_columns"),
     )
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "post_process", "processor_id": selected_reviewer_id, "processor_name": processor.get("name"), "space_id": str(space_id)})
 
     session_id = f"review_proj_{space_id}_{project_id}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)
@@ -431,6 +435,7 @@ async def run_projection_review(
 
 
 @sync_agent_run
+@record_post_processor
 async def run_projection_review_followup(
     space_id: uuid.UUID,
     project_id: uuid.UUID,
@@ -482,6 +487,7 @@ async def run_projection_review_followup(
         space_name = space.name
         space_purpose = getattr(space, "purpose", None)
         selected_reviewer_id, processor_prompt, tool_groups, skill_ids, processor = _processor_runtime(space, reviewer_id)
+        annotate_operation(processor_id=selected_reviewer_id, processor_name=processor.get("name"))
 
     agent = build_projection_reviewer_agent(
         runtime, model,
@@ -491,7 +497,7 @@ async def run_projection_review_followup(
         skill_ids=skill_ids,
         output_columns=processor.get("output_columns"),
     )
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "post_process", "processor_id": selected_reviewer_id, "processor_name": processor.get("name"), "space_id": str(space_id)})
     session_id = f"review_followup_{space_id}_{project_id}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)
 
@@ -665,6 +671,7 @@ async def run_projection_review_all(
 
 
 @sync_agent_run
+@record_post_processor
 async def run_projection_review_session(
     space_id: uuid.UUID,
     project_ids: list[uuid.UUID],
@@ -691,6 +698,7 @@ async def run_projection_review_session(
         if not space:
             return {"status": "error", "message": f"Space {sid} not found"}
         selected_reviewer_id, processor_prompt, tool_groups, skill_ids, processor = _processor_runtime(space, reviewer_id)
+        annotate_operation(processor_id=selected_reviewer_id, processor_name=processor.get("name"))
 
         # Filter to projects that actually have live completed projections
         frames = (
@@ -792,7 +800,7 @@ async def run_projection_review_session(
         skill_ids=skill_ids,
         output_columns=processor.get("output_columns"),
     )
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(p) for p in per_project_counts], "stage": "post_process", "processor_id": selected_reviewer_id, "processor_name": processor.get("name"), "space_id": str(sid)})
 
     session_id = f"review_sess_{sid}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)

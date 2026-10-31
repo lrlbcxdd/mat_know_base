@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Protocol
 from urllib.parse import parse_qs, unquote, urlparse
 import uuid
@@ -456,6 +457,7 @@ class KnowledgeBase:
         from mkb.services.project_operations import ProjectOperations
         from mkb.services.content_operations import ContentOperations
         from mkb.services.frames import get_extraction_history
+        from mkb.services.projections import export_projection, export_space_projections
         from mkb.agents.operations import AgentOperations
         from mkb.agents.runtime import AgentRuntime
         from mkb.services.graph_operations import GraphOperations
@@ -601,6 +603,8 @@ class KnowledgeBase:
                     runner=projection_operations,
                     projection_exporter=export_projection_to_yaml,
                     space_exporter=export_space_to_yaml,
+                    projection_data_exporter=partial(export_projection, database=database),
+                    space_data_exporter=partial(export_space_projections, database=database),
                 ),
                 workflows=MaterialWorkflows(
                     Workflows(SQLAlchemyWorkflowRepository(database)),
@@ -942,6 +946,16 @@ class KnowledgeBase:
         return self._call("list_spaces")
 
     def project(self, space_id, **kwargs) -> dict:
+        if self.database is not None:
+            self._ensure_open()
+            from mkb.services.projections import project as run_project
+
+            return run_project(
+                space_id,
+                database=self.database,
+                object_store=self.object_store,
+                **kwargs,
+            )
         return self._call("project", space_id, **kwargs)
 
     def get_projection(self, projection_id) -> dict | None:
@@ -953,4 +967,8 @@ class KnowledgeBase:
     def service(self, name: str) -> Any:
         """Temporary escape hatch for compatibility operations not migrated yet."""
         self._ensure_open()
+        if name == "project":
+            return self.project
+        if name == "review_projections":
+            return self.materials.projections.review
         return getattr(self._services, name)

@@ -74,7 +74,7 @@ async def run_clarification_async(
         model=model,
         runtime=runtime,
     )
-    runner = AgentRunner(agent=agent, app_name=APP_NAME, max_llm_calls=15)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, max_llm_calls=15, trace_context={"project_ids": [str(project_id)], "stage": "clarification"})
 
     session_id = f"clarify_{frame_id}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)

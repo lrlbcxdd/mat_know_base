@@ -16,6 +16,8 @@ from google.adk.runners import RunConfig, Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types as genai_types
 
+from mkb.agent_traces import TraceRecorder
+
 logger = logging.getLogger(__name__)
 
 
@@ -50,13 +52,15 @@ class RunResult:
     events_collected: list = field(default_factory=list)
     success: bool = True
     error: str | None = None
+    trace_id: str | None = None
 
 
 class AgentRunner:
     """Reusable wrapper around google-adk Runner + InMemorySessionService."""
 
-    def __init__(self, agent: Agent, app_name: str, max_llm_calls: int = 40):
+    def __init__(self, agent: Agent, app_name: str, max_llm_calls: int = 40, trace_context: dict | None = None):
         self.agent = agent
+        self.trace_context = dict(trace_context or {})
         self.app_name = app_name
         self.max_llm_calls = max_llm_calls
         self.session_service = InMemorySessionService()
@@ -144,7 +148,15 @@ class AgentRunner:
             parts=[genai_types.Part(text=message)],
         )
 
-        result = RunResult()
+        app_name = getattr(self, "app_name", "mkb")
+        trace = TraceRecorder(
+            app_name=app_name,
+            agent_name=getattr(getattr(self, "agent", None), "name", app_name),
+            session_id=session_id, message=message,
+            context=getattr(self, "trace_context", None),
+        )
+        result = RunResult(trace_id=trace.trace_id)
+        logger.info("Agent trace %s (session %s)", trace.trace_id, session_id)
         text_parts_seen: list[str] = []
 
         try:
@@ -154,6 +166,7 @@ class AgentRunner:
                 new_message=initial_message,
                 run_config=RunConfig(max_llm_calls=getattr(self, "max_llm_calls", 40)),
             ):
+                trace.record(event)
                 if progress_callback and event.content and event.content.parts:
                     for part in event.content.parts:
                         if part.function_call:
@@ -233,9 +246,21 @@ class AgentRunner:
             # can still display an assistant reply.
             if not result.final_text and text_parts_seen:
                 result.final_text = text_parts_seen[-1]
+        except asyncio.CancelledError:
+            trace.finish("CANCELLED")
+            raise
         except Exception as exc:
             logger.error("Agent run failed: %s", exc)
             result.success = False
             result.error = f"{type(exc).__name__}: {exc}"
+        except BaseException as exc:
+            result.success = False
+            result.error = f"{type(exc).__name__}: {exc}"
+            trace.finish("CANCELLED" if type(exc).__name__ == "JobCancelled" else "INTERRUPTED", error=result.error)
+            raise
+        finally:
+            if trace.metadata["status"] == "RUNNING":
+                trace.finish("COMPLETED" if result.success else "FAILED",
+                             error=result.error, output=result.final_text)
 
         return result

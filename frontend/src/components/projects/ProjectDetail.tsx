@@ -19,6 +19,7 @@ import { ProjectDetailHeader, ProjectDetailTabs } from './ProjectDetailChrome'
 
 const WorkflowGraphTab = lazy(() => import('./WorkflowGraphTab'))
 const GraphTab = lazy(() => import('../frames/GraphTab'))
+const TracesPage = lazy(() => import('../../pages/TracesPage'))
 
 
 export interface ProjectDetailProps {
@@ -39,6 +40,7 @@ export default function ProjectDetail({
   onProjectUpdated,
   onDeleted,
 }: ProjectDetailProps) {
+  const [detailTab, setDetailTab] = useState<'overview' | 'traces'>(() => new URLSearchParams(location.search).get('tab') === 'traces' ? 'traces' : 'overview')
   const [selectedSpace, setSelectedSpace] = useState<string>(spaces[0]?.space_id ?? '')
   const [selectedSourceType, setSelectedSourceType] = useState<'frame' | 'markdown'>('frame')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -79,7 +81,7 @@ export default function ProjectDetail({
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-5xl max-h-[90vh] flex flex-col">
+      <div role="dialog" aria-label="Project details" className={`bg-slate-800 border border-slate-700 rounded-xl w-full max-h-[90vh] flex flex-col ${detailTab === 'traces' ? 'max-w-[1500px] h-[90vh]' : 'max-w-5xl'}`}>
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-700">
           <ProjectDetailHeader project={project} trailing={
@@ -87,6 +89,18 @@ export default function ProjectDetail({
           } />
         </div>
 
+        <div className="px-5 pt-2">
+          <ProjectDetailTabs tabs={([['overview', 'Overview'], ['traces', 'Traces']] as const)} active={detailTab} onChange={tab => {
+            setDetailTab(tab)
+            const url = new URL(location.href)
+            url.searchParams.set('page', 'projects'); url.searchParams.set('project_id', project.project_id)
+            url.searchParams.set('tab', tab); url.searchParams.delete('trace_id')
+            history.replaceState(null, '', url)
+          }} />
+        </div>
+        {detailTab === 'traces' ? <div className="flex-1 min-h-0">
+          <Suspense fallback={<p className="p-5 text-sm text-slate-400">Loading traces…</p>}><TracesPage key={project.project_id} projectId={project.project_id} embedded /></Suspense>
+        </div> : <>
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Action buttons */}
@@ -263,6 +277,7 @@ export default function ProjectDetail({
             )}
           </div>
         </div>
+        </>}
       </div>
     </div>
   )

@@ -41,9 +41,14 @@ def bind_tool(
         if parameter.name != "runtime"
     ]
 
-    @wraps(operation)
-    def tool(*args: Any, **kwargs: Any) -> Any:
-        return operation(*args, runtime=runtime, **kwargs)
+    if inspect.iscoroutinefunction(operation):
+        @wraps(operation)
+        async def tool(*args: Any, **kwargs: Any) -> Any:
+            return await operation(*args, runtime=runtime, **kwargs)
+    else:
+        @wraps(operation)
+        def tool(*args: Any, **kwargs: Any) -> Any:
+            return operation(*args, runtime=runtime, **kwargs)
 
     tool.__signature__ = signature.replace(parameters=public_parameters)  # type: ignore[attr-defined]
     return tool

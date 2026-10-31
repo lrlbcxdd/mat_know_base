@@ -196,12 +196,16 @@ class MaterialProjections(_BoundOperations):
         runner: Any | None = None,
         projection_exporter: Callable[..., dict] | None = None,
         space_exporter: Callable[..., dict] | None = None,
+        projection_data_exporter: Callable[..., dict] | None = None,
+        space_data_exporter: Callable[..., dict] | None = None,
     ):
         super().__init__(operations)
         self._projections = projections
         self._runner = runner
         self._projection_exporter = projection_exporter
         self._space_exporter = space_exporter
+        self._projection_data_exporter = projection_data_exporter
+        self._space_data_exporter = space_data_exporter
 
     @staticmethod
     def _payload(projection, *, include_data: bool = True) -> dict:
@@ -319,6 +323,10 @@ class MaterialProjections(_BoundOperations):
         format: str = "yaml",
         overwrite: bool = False,
     ) -> dict:
+        if self._projection_data_exporter is not None:
+            return self._projection_data_exporter(
+                projection_id, output, format=format, overwrite=overwrite
+            )
         return self._call(
             "export_projection",
             projection_id,
@@ -335,6 +343,10 @@ class MaterialProjections(_BoundOperations):
         format: str = "yaml",
         overwrite: bool = False,
     ) -> dict:
+        if self._space_data_exporter is not None:
+            return self._space_data_exporter(
+                space, output, format=format, overwrite=overwrite
+            )
         return self._call(
             "export_space_projections",
             space,

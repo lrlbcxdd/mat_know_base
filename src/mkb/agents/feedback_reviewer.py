@@ -63,7 +63,7 @@ async def _run_feedback_review_async(
             }
 
     agent = build_feedback_review_agent(runtime, model)
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "feedback_review"})
 
     session_id = f"feedback_review_{project_id}_{uuid.uuid4().hex[:8]}"
     await runner.create_session(session_id)

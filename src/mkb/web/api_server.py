@@ -142,6 +142,7 @@ from mkb.web.routers import (  # noqa: E402
     graph,
     health,
     jobs as jobs_router,
+    traces,
     projections,
     projects,
     post_processor_scripts,
@@ -162,6 +163,7 @@ for _r in (
     feedback,
     graph,
     jobs_router,
+    traces,
     assistant,
     settings_router,
 ):

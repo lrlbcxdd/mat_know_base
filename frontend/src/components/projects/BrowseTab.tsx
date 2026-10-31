@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { JOB_FINISHED_EVENT } from '../../api/jobPolling'
 import { getProject, listProjects } from '../../api/projects'
@@ -45,6 +45,7 @@ export default function BrowseTab({ spaces }: { spaces: Space[] }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Project | null>(null)
+  const initialProject = useRef(new URLSearchParams(location.search).get("project_id"))
 
   const load = useCallback(async () => {
     try {
@@ -52,7 +53,10 @@ export default function BrowseTab({ spaces }: { spaces: Space[] }) {
       // loading placeholder on the very first fetch.
       const data = await listProjects(5000)
       setProjects(prev => mergeProjectList(prev, data))
+      const requestedProjectId = initialProject.current
+      initialProject.current = null
       setSelected(prev => {
+        if (!prev && requestedProjectId) return data.find(p => p.project_id === requestedProjectId) || null
         if (!prev) return prev
         const updated = data.find(p => p.project_id === prev.project_id)
         return updated ? mergeProject(prev, updated) : null
@@ -148,7 +152,13 @@ export default function BrowseTab({ spaces }: { spaces: Space[] }) {
         ]}
         rowAction={p => (
           <button
-            onClick={() => setSelected(p)}
+            onClick={() => {
+              setSelected(p)
+              const url = new URL(location.href)
+              url.searchParams.set('page', 'projects'); url.searchParams.set('project_id', p.project_id)
+              url.searchParams.delete('tab'); url.searchParams.delete('trace_id')
+              history.replaceState(null, '', url)
+            }}
             className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded text-xs"
           >
             Manage
@@ -160,7 +170,12 @@ export default function BrowseTab({ spaces }: { spaces: Space[] }) {
         <ProjectDetail
           project={selected}
           spaces={spaces}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            const url = new URL(location.href)
+            for (const key of ['project_id', 'tab', 'trace_id']) url.searchParams.delete(key)
+            history.replaceState(null, '', url)
+          }}
           onJobComplete={() => refreshProject(selected.project_id)}
           onProjectUpdated={handleProjectUpdated}
           onDeleted={() => { setSelected(null); load() }}

@@ -407,7 +407,7 @@ def save_reviewed_projection_patch(
         return result
 
 
-def request_re_extraction(
+async def request_re_extraction(
     project_id: str,
     fields: str,
     context: str = "",
@@ -433,8 +433,8 @@ def request_re_extraction(
         return {"error": invalid_identifier_message("project_id", project_id)}
 
     try:
-        from mkb.agents.projection_fixer import run_fixer
-        result = run_fixer(
+        from mkb.agents.projection_fixer import _run_fixer_async
+        result = await _run_fixer_async(
             project_id=pid,
             fields=fields,
             context=context,

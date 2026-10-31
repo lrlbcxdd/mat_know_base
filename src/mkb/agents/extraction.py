@@ -63,7 +63,7 @@ async def _run_extraction_async(
     if runtime is None:
         raise ValueError("Extraction requires an explicit AgentRuntime")
     agent = build_extraction_agent(runtime, model)
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "frame_extract"})
 
     session_id = f"extract_{project_id}"
     await runner.create_session(session_id)

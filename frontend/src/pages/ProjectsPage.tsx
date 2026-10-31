@@ -8,7 +8,7 @@ import type { Space } from '../types'
 
 
 export default function ProjectsPage() {
-  const [tab, setTab] = useState<'upload' | 'browse' | 'schema'>('upload')
+  const [tab, setTab] = useState<'upload' | 'browse' | 'schema'>(() => new URLSearchParams(location.search).has('project_id') ? 'browse' : 'upload')
   const [spaces, setSpaces] = useState<Space[]>([])
 
   useEffect(() => {

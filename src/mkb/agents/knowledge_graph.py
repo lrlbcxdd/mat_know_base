@@ -84,7 +84,7 @@ async def _run_knowledge_graph_async(
         _emit("Knowledge graph extraction started", stage="setup")
 
     agent = build_knowledge_graph_agent(runtime, model)
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "knowledge_graph"})
     session_id = f"kg_{projection_id}"
     await runner.create_session(session_id)
 

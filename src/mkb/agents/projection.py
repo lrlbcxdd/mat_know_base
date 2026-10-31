@@ -178,7 +178,7 @@ async def _run_projection_async(
         space_cfg, runtime, model, source_type=source_kind, source_id=source_id,
         project_id=str(resolved_project_id),
     )
-    runner = AgentRunner(agent=agent, app_name=APP_NAME)
+    runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(resolved_project_id)], "stage": "space_extract", "space_id": str(space_id)})
 
     session_id = f"projection_{projection_id}"
     await runner.create_session(session_id)
