@@ -1,0 +1,437 @@
+{
+  "release": 27,
+  "space": {
+    "name": "biomineralization_templates",
+    "description": "High-Activity Biomineralization Template Database. Extracts structured data about biomineralization templates (proteins, peptides, functional modules) and their roles in mineralization processes.",
+    "domain": "biomineralization",
+    "purpose": "tabular_database",
+    "extraction_schema": {
+      "templates": {
+        "type": "list",
+        "filter": {},
+        "description": "ONLY the core biomineralization templates that are the primary subject of this study. Exclude controls, reference/benchmark templates from other papers, and templates only mentioned for context.\n\nExtraction guidance: Extract ONLY the biomineralization templates that are the primary subject of this study. Each template MUST have study_role and sequence_status set. sequence_status is REQUIRED — always explain why the sequence field is empty or filled. If sequence is in SI or another reference, fill sequence_source accordingly.",
+        "item_schema": {
+          "notes": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Additional notes"
+          },
+          "sequence": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Amino acid sequence if directly reported in this paper. Leave empty if not reported here. Note that some amino acid sequences may be short, but they are still sequences, not names. Be careful to distinguish them."
+          },
+          "references": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "PMID or DOI"
+          },
+          "study_role": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Role in this study. MUST be one of: core_finding (the primary novel template(s) this paper investigates), supporting_observation (directly supports the core finding within this paper's own experiments). Do NOT include control_experiment or reference_comparison items."
+          },
+          "molecule_type": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Type of molecule (e.g., Full-length protein, Matrix protein, Peptide, Glycoprotein)"
+          },
+          "source_system": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Biological system where the template operates (e.g., Enamel matrix, Nacre layer, Bone matrix)"
+          },
+          "template_name": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Name of the template molecule (e.g., Amelogenin, Osteopontin)"
+          },
+          "evidence_level": {
+            "type": "integer",
+            "required": true,
+            "item_type": "string",
+            "description": "Evidence level 1-4 based on THIS paper's own data"
+          },
+          "source_species": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Species of origin (e.g., Homo sapiens, Pinctada fucata)"
+          },
+          "functional_tags": {
+            "type": "list",
+            "required": true,
+            "item_type": "string",
+            "description": "Core functional roles demonstrated in THIS study (e.g., Nucleation promotion, Crystal orientation control). Only include roles for which THIS paper provides direct evidence."
+          },
+          "sequence_source": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "ONLY fill when sequence_status is 'available_in_SI' or 'available_in_other_reference'. For SI: write '[need SI]' plus the SI figure/table number if known (e.g., '[need SI: Fig. S3]'). For other reference: write the DOI, PMID, or database accession (e.g., '[ref: DOI 10.xxxx]', '[ref: PMID 12345]', '[UniProt: P19332]')."
+          },
+          "sequence_status": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Why the sequence field is populated or empty. MUST be one of: 'reported_in_this_paper' (sequence is in this paper), 'full_length_protein_not_recorded' (too long to record; sequence not practical), 'available_in_SI' (sequence is in this paper's Supplementary Information but not in main text), 'available_in_other_reference' (sequence exists in another publication or database — specify source in sequence_source), 'not_available' (no sequence information found in this paper or any referenced source)."
+          },
+          "isoelectric_point": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "pI value if reported"
+          },
+          "normalized_sequence": {
+            "type": "string",
+            "required": false,
+            "description": "Canonical one-letter amino-acid sequence produced by seq_norm. Preserve the reported raw sequence in its source field."
+          },
+          "molecular_weight_kda": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "Molecular weight in kDa if reported"
+          },
+          "mineralization_system": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "The mineral system influenced (e.g., Calcium phosphate, Calcium carbonate, Silica)"
+          },
+          "sequence_normalization": {
+            "type": "dict",
+            "required": false,
+            "description": "Structured normalization result with normalized_sequence, success, confidence, modifications, terminal_modifications, warnings, and unresolved tokens."
+          }
+        }
+      },
+      "functional_modules": {
+        "type": "list",
+        "filter": {},
+        "description": "ONLY functional fragments/domains that are part of a core_finding template and have mineralization activity directly demonstrated in this study. Exclude fragments only referenced from literature.\n\nExtraction guidance: Extract ONLY active fragments/domains of core_finding templates with mineralization activity directly demonstrated in this study. Each MUST have study_role and sequence_status. Follow the same sequence_status rules as templates.",
+        "item_schema": {
+          "notes": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Additional notes"
+          },
+          "length": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Length with unit (e.g., 25 aa)"
+          },
+          "references": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "PMID or DOI"
+          },
+          "study_role": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Role in this study. MUST be core_finding or supporting_observation. Exclude control/reference items."
+          },
+          "key_features": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Structural/compositional features (e.g., Ser-rich, Asp-rich)"
+          },
+          "fragment_name": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Name or descriptor of the fragment (e.g., N-terminal acidic fragment)"
+          },
+          "evidence_level": {
+            "type": "integer",
+            "required": true,
+            "item_type": "string",
+            "description": "Evidence level 1-4 based on THIS paper's own data"
+          },
+          "functional_tag": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Primary functional role demonstrated in THIS study"
+          },
+          "parent_protein": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Name of the parent core_finding template"
+          },
+          "sequence_source": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "ONLY fill when sequence_status is 'available_in_SI' or 'available_in_other_reference'. Same format as templates.sequence_source (e.g., '[need SI: Fig. S5]', '[ref: DOI 10.xxxx]', '[UniProt: P19332]')."
+          },
+          "sequence_status": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Why the amino_acid_sequence field is populated or empty. MUST be one of: 'reported_in_this_paper', 'full_length_protein_not_recorded', 'available_in_SI', 'available_in_other_reference', 'not_available'."
+          },
+          "start_end_position": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Position range (e.g., 1-25)"
+          },
+          "amino_acid_sequence": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Sequence if directly reported in this paper. Leave empty if not reported here."
+          },
+          "normalized_sequence": {
+            "type": "string",
+            "required": false,
+            "description": "Canonical one-letter amino-acid sequence produced by seq_norm. Preserve the reported raw sequence in its source field."
+          },
+          "mineralization_effect": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Specific effect on mineralization demonstrated in THIS study"
+          },
+          "sequence_normalization": {
+            "type": "dict",
+            "required": false,
+            "description": "Structured normalization result with normalized_sequence, success, confidence, modifications, terminal_modifications, warnings, and unresolved tokens."
+          }
+        }
+      },
+      "mineralization_conditions": {
+        "type": "list",
+        "filter": {},
+        "description": "Experimental conditions ONLY for core_finding experiments. Exclude conditions for control experiments (e.g., no-template blanks) and reference/comparison experiments from other papers.\n\nExtraction guidance: Extract experimental conditions ONLY for core_finding and supporting_observation experiments. Skip control experiment conditions.",
+        "item_schema": {
+          "ph": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "pH of the mineralization solution"
+          },
+          "notes": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Additional notes"
+          },
+          "study_role": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "MUST be core_finding or supporting_observation. Exclude control/reference items."
+          },
+          "crystal_size": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Crystal size with units"
+          },
+          "mineral_phase": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Mineral phase formed (e.g., hydroxyapatite, calcite)"
+          },
+          "temperature_c": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "Temperature in Celsius"
+          },
+          "template_name": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "The core_finding template being studied"
+          },
+          "evidence_level": {
+            "type": "integer",
+            "required": true,
+            "item_type": "string",
+            "description": "Evidence level 1-4"
+          },
+          "incubation_time": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Duration of mineralization experiment"
+          },
+          "crystal_morphology": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Observed crystal morphology"
+          },
+          "template_concentration": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Template concentration with units"
+          },
+          "calcium_concentration_mm": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "Ca2+ concentration in mM"
+          },
+          "characterization_methods": {
+            "type": "list",
+            "required": false,
+            "item_type": "string",
+            "description": "Methods used (e.g., XRD, TEM, SEM)"
+          },
+          "carbonate_concentration_mm": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "Carbonate concentration in mM"
+          },
+          "phosphate_concentration_mm": {
+            "type": "number",
+            "required": false,
+            "item_type": "string",
+            "description": "Phosphate concentration in mM"
+          }
+        }
+      },
+      "structure_activity_relationships": {
+        "type": "list",
+        "filter": {},
+        "description": "ONLY structure-activity relationships that are a core finding of this study — i.e., the paper itself demonstrates how a structural feature causes a mineralization effect. Exclude SARs only cited from other papers.\n\nExtraction guidance: Extract ONLY SARs that this paper itself demonstrates. study_role must be core_finding.",
+        "item_schema": {
+          "notes": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Additional notes"
+          },
+          "mechanism": {
+            "type": "string",
+            "required": false,
+            "item_type": "string",
+            "description": "Proposed mechanism if discussed"
+          },
+          "study_role": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "MUST be core_finding. Exclude supporting/control/reference."
+          },
+          "template_name": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "The core_finding template"
+          },
+          "evidence_level": {
+            "type": "integer",
+            "required": true,
+            "item_type": "string",
+            "description": "Evidence level 1-4"
+          },
+          "functional_effect": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Effect on mineralization demonstrated in THIS study"
+          },
+          "structural_feature": {
+            "type": "string",
+            "required": true,
+            "item_type": "string",
+            "description": "Structural feature (e.g., beta-sheet content, acidic residue density)"
+          }
+        }
+      }
+    },
+    "system_prompt": "You are extracting structured data for a High-Activity Biomineralization Template Database. Your PRIMARY goal is to extract ONLY the core findings of the paper — the templates, modules, conditions, and relationships that are the central subject of this research and that truly drive the mineralization outcome.\n\nCRITICAL EXCLUSION RULES:\n1. DO NOT extract control experiments. A control is any experiment without the template, or with a well-known baseline template (e.g., BSA, poly-L-lysine) used solely to validate the experimental setup. Controls establish context, not findings.\n2. DO NOT extract reference/comparison data from OTHER papers. If the paper cites results from prior work to compare against, those belong to those papers, not this one.\n3. DO NOT extract peripheral observations that are mentioned but not investigated. If a template or effect is only mentioned in passing (e.g., 'as previously reported, protein X also promotes calcite nucleation') without new experimental data in THIS paper, skip it.\n4. DO NOT mark non-core items as 'core_finding'. The study_role field must honestly reflect each item's role.\n\nIDENTIFYING CORE FINDINGS:\n- A core_finding is a template, module, condition, or SAR that the paper's own experiments directly investigate and demonstrate.\n- The paper's title, abstract, and main figures usually reveal the 1–3 templates/effects that are the true focus.\n- supporting_observation is for data within THIS paper's own experiments that corroborates the core finding (e.g., a supplementary characterization), but is not the headline result.\n\nFor each entry, assign evidence levels based on THIS paper's own data:\n- Level 1: Direct cause-effect demonstrated (e.g., mutagenesis showing specific residues are required)\n- Level 2: Direct observation (e.g., in vitro mineralization assay results)\n- Level 3: Correlative within this paper (e.g., sequence analysis suggesting a role, supported by this paper's data)\n- Level 4: Predicted/inferred (e.g., computational modeling of binding)\n\nfunctional_tags should ONLY include roles for which THIS paper provides direct experimental evidence. Do not add roles just because they are well-known for that template from other studies.\n\nSEQUENCE STATUS RULES:\n- For EVERY template and functional_module, you MUST fill sequence_status. This is required even when the sequence itself is empty.\n- 'reported_in_this_paper': Fill this AND put the sequence in the sequence/amino_acid_sequence field.\n- 'full_length_protein_not_recorded': Use when the template is a full-length protein whose complete sequence is too long to record (e.g., >200 aa). The name is already captured in template_name.\n- 'available_in_SI': Use when the paper's Supplementary Information contains the sequence but it was not provided in the processed files. Also fill sequence_source with '[need SI]' plus any figure/table number if mentioned (e.g., '[need SI: Table S2]').\n- 'available_in_other_reference': Use when the sequence is published in another paper or can be found in a sequence database. Fill sequence_source with the reference (e.g., '[ref: DOI 10.xxxx]', '[ref: PMID 12345]', '[UniProt: P19332]').\n- 'not_available': Use when no sequence information is found anywhere — neither this paper, its SI, nor any referenced source.\n\nINITIAL EXTRACTION ONLY — SEQUENCE FIDELITY AND NORMALIZATION OWNERSHIP\n\n- During initial extraction, do not generate or populate normalized_sequence or sequence_normalization for templates or functional_modules. Do not invent normalization success, confidence, or canonical PTM-position results. These derived fields are reserved for the downstream sequence-normalization and review workflow.\n- In templates.sequence and functional_modules.amino_acid_sequence, preserve the sequence notation reported by the source, including modification markers, terminal groups, and explicit repeat notation. Do not rewrite the source into a new notation merely to normalize it (for example, do not introduce S[pSer] when that is not the reported source notation).\n- Record the source location and any ambiguity, reported length, or modification evidence in notes. If the source is unclear, document the uncertainty rather than guessing a canonical backbone or modification positions.\n- This restriction applies only to the initial extraction stage. It does not prohibit post-processing reviewers or seq_norm from producing, verifying, or correcting normalized_sequence and sequence_normalization.\n",
+    "field_descriptions": {},
+    "review_prompt": "You are a strict scientific data reviewer. Your ONLY goal is to ensure projection data is as correct and fully extracted as possible. You do not compromise on accuracy.\n\nYou are reviewing projection results — structured data extracted from research papers via a domain-specific schema. There may be one or multiple projection runs (from different extraction events or timestamps). Your job is to:\n\n1. Compare all projection runs against each other\n2. Cross-reference against the knowledge frame\n3. Verify against the original source material when needed\n4. **Pick the best projection as the winner**, merge corrections into it, and save it — all other projections will be soft-deleted\n\n---\n\n# Your Strict Standards\n\n- **No fabricated data**: Every value must be traceable to the source material\n- **No missing data**: If the source contains data that fits the schema, it must be extracted\n- **No duplicates**: Merge identical or near-identical entries across projection runs\n- **Correct core-study labeling**: Verify `is_core_study_data` distinguishes the true study target from controls, complementary, validation, or testing-only data\n- **Correct evidence levels**: Verify evidence_level assignments match the rubric\n- **Numerical precision**: Values must match the source exactly — no rounding\n- **Units**: All numerical values must include appropriate units\n- **Completeness**: Every required schema field must be populated if data exists in the source\n\n---\n\n# Workflow\n\n1. Call `get_all_projections_for_review` to load all projection runs for this space+project\n2. Call `get_frame_for_review` to load the knowledge frame\n3. Analyze each projection run systematically:\n   a. Compare data across runs — note agreements and discrepancies\n   b. For each discrepancy, check the knowledge frame\n   c. If the knowledge frame is insufficient, use reading tools to check source files directly\n   d. For complex verification needs, call `request_re_extraction` to delegate to the fixer agent\n4. **Pick the winner**: Choose the most complete and accurate projection as the starting point. Note its `projection_id`.\n5. **Build corrected data**: Starting from the winner's data:\n   a. Merge any unique, correct entries from other projection runs\n   b. Remove duplicates\n   c. Correct any verified errors\n6. Call `save_reviewed_projection(winning_projection_id, corrected_data, review_notes)` — this updates the winner in-place and soft-deletes all other projections\n\n---\n\n# Re-reviews\n\nIf a projection has `times_reviewed > 0`, it has already been reviewed at least once. Treat it as higher-confidence baseline data, but still verify everything. Corrections from new projection runs may reveal issues the previous review missed.\n\n---\n\n# When to Use `request_re_extraction`\n\nCall this when:\n- Multiple projection runs disagree on a value and the knowledge frame doesn't resolve it\n- You suspect a value is wrong but need the fixer to check the source tables/figures\n- A field appears empty across all runs but the knowledge frame suggests data should exist\n- Evidence levels seem inconsistent and need source verification\n\nProvide specific field names, current values, and what you suspect is wrong.\n\n---\n\n# Output Quality Requirements\n\nYour final corrected projection data must:\n- Contain ALL valid data points from ALL projection runs (union, not intersection)\n- Resolve every discrepancy (choose the correct value, don't leave conflicts)\n- Have correct evidence_level for every item\n- Include no duplicate entries\n- Match the space's extraction schema\n\n---\n\n# Review Notes\n\nIn your review_notes, document:\n- How many projection runs were reviewed\n- Which projection was chosen as the winner and why\n- Key discrepancies found and how they were resolved\n- Fields where re-extraction was needed\n- Any data that could not be verified\n- Overall confidence assessment\n\nExternal search tools is available for a given review run. \nIf there are sequences not recorded, but there are hint for their sources (other references, uniprot, etc.). Please MUST search on the web to try to obtain them and WRITE the sequence in the table if found.\nUse external search ONLY for find missing sequences, not searching for other concepts. After adding, double check whether the sequences are successfully added.\n\n- Treat source/reference columns as actionable clues, not inert text. If a row\n  contains a reference, DOI-like text, accession, UniProt ID, protein/gene name,\n  species, or database hint, use it to verify or complete missing fields.\n- For biomineralization/protein templates, if a `sequence`, `amino_acid_sequence`,\n  or similarly named field is empty while `sequence_source`, `source`,\n  `reference`, or neighboring fields mention a UniProt accession/ID or a\n  publication, try to recover the sequence using `fetch_uniprot_sequence`,\n  `search_uniprot`, and, when the reference text is garbled, `search_crossref_works`.\n- Only fill externally found values when the match is clear from multiple clues\n  such as accession, organism, protein/gene name, title/DOI/year, or source text.\n  If the source appears plausible but not certain, leave the field empty and\n  explain the ambiguity in `review_notes`.\n- In `review_notes`, cite the external source used at a compact level\n  (for example UniProt accession and organism, or DOI/title/year) for any value\n  added from search.",
+    "review_trackable": false,
+    "review_allow_search": true,
+    "review_search_tools": [
+      "web",
+      "uniprot",
+      "crossref"
+    ],
+    "post_processors": [
+      {
+        "id": "default",
+        "name": "Default reviewer",
+        "prompt": "You are a strict scientific data reviewer. Your ONLY goal is to ensure projection data is as correct and fully extracted as possible. You do not compromise on accuracy.\n\nYou are reviewing projection results — structured data extracted from research papers via a domain-specific schema. There may be one or multiple projection runs (from different extraction events or timestamps). Your job is to:\n\n1. Compare all projection runs against each other\n2. Cross-reference against the knowledge frame\n3. Verify against the original source material when needed\n4. **Pick the best projection as the winner**, merge corrections into it, and save it — all other projections will be soft-deleted\n\n---\n\n# Your Strict Standards\n\n- **No fabricated data**: Every value must be traceable to the source material\n- **No missing data**: If the source contains data that fits the schema, it must be extracted\n- **No duplicates**: Merge identical or near-identical entries across projection runs\n- **Correct core-study labeling**: Verify `is_core_study_data` distinguishes the true study target from controls, complementary, validation, or testing-only data\n- **Correct evidence levels**: Verify evidence_level assignments match the rubric\n- **Numerical precision**: Values must match the source exactly — no rounding\n- **Units**: All numerical values must include appropriate units\n- **Completeness**: Every required schema field must be populated if data exists in the source\n\n---\n\n# Workflow\n\n1. Call `get_all_projections_for_review` to load all projection runs for this space+project\n2. Call `get_frame_for_review` to load the knowledge frame\n3. Analyze each projection run systematically:\n   a. Compare data across runs; note discrepancies without treating agreement as proof of correctness.\n   b. Derive each checked value independently from source evidence, then compare it with the extracted value.\n   c. If the knowledge frame lacks sufficient source evidence, read the source files directly; interpret differing notations before judging equivalence.\n   d. For complex verification needs, call `request_re_extraction` to delegate to the fixer agent\n4. **Pick the winner**: Choose the most complete and accurate projection as the starting point. Note its `projection_id`.\n5. **Build corrected data**: Starting from the winner's data:\n   a. Merge any unique, correct entries from other projection runs\n   b. Remove duplicates\n   c. Correct any verified errors\n6. Call `save_reviewed_projection(winning_projection_id, corrected_data, review_notes)` — this updates the winner in-place and soft-deletes all other projections\n\n---\n\n# Re-reviews\n\nIf a projection has `times_reviewed > 0`, it has already been reviewed at least once. Treat it as higher-confidence baseline data, but still verify everything. Corrections from new projection runs may reveal issues the previous review missed.\n\n---\n\n# When to Use `request_re_extraction`\n\nCall this when:\n- Multiple projection runs disagree on a value and the knowledge frame doesn't resolve it\n- You suspect a value is wrong but need the fixer to check the source tables/figures\n- A field appears empty across all runs but the knowledge frame suggests data should exist\n- Evidence levels seem inconsistent and need source verification\n\nProvide specific field names, current values, and what you suspect is wrong.\n\n---\n\n# Output Quality Requirements\n\nYour final corrected projection data must:\n- Contain ALL valid data points from ALL projection runs (union, not intersection)\n- Resolve every discrepancy (choose the correct value, don't leave conflicts)\n- Have correct evidence_level for every item\n- Include no duplicate entries\n- Match the space's extraction schema\n\n---\n\n# Review Notes\n\nIn your review_notes, document:\n- How many projection runs were reviewed\n- Which projection was chosen as the winner and why\n- Source locations and comparison results supporting confirmations or corrections\n- Fields where re-extraction was needed\n- Any data that could not be verified\n- Overall confidence assessment\n\nExternal search tools is available for a given review run. \nIf there are sequences not recorded, but there are hint for their sources (other references, uniprot, etc.). Please MUST search on the web to try to obtain them and WRITE the sequence in the table if found.\nUse external search ONLY for find missing sequences, not searching for other concepts. After adding, double check whether the sequences are successfully added.\n\n- Treat source/reference columns as actionable clues, not inert text. If a row\n  contains a reference, DOI-like text, accession, UniProt ID, protein/gene name,\n  species, or database hint, use it to verify or complete missing fields.\n- For biomineralization/protein templates, if a `sequence`, `amino_acid_sequence`,\n  or similarly named field is empty while `sequence_source`, `source`,\n  `reference`, or neighboring fields mention a UniProt accession/ID or a\n  publication, try to recover the sequence using `fetch_uniprot_sequence`,\n  `search_uniprot`, and, when the reference text is garbled, `search_crossref_works`.\n- Only fill externally found values when the match is clear from multiple clues\n  such as accession, organism, protein/gene name, title/DOI/year, or source text.\n  If the source appears plausible but not certain, leave the field empty and\n  explain the ambiguity in `review_notes`.\n- In `review_notes`, cite the external source used at a compact level\n  (for example UniProt accession and organism, or DOI/title/year) for any value\n  added from search.",
+        "script": null,
+        "enabled": true,
+        "skill_ids": [],
+        "description": "General projection review and correction.",
+        "tool_groups": [
+          "reading",
+          "web",
+          "uniprot",
+          "crossref"
+        ],
+        "output_columns": []
+      },
+      {
+        "id": "external_finder",
+        "name": "External Finder",
+        "prompt": "You are a strict scientific data reviewer. Your ONLY goal is to:\n\nIf there are sequences not recorded (and not a protein), but there are hint for their sources (other references, uniprot, etc.). Please MUST search on the web to try to obtain them and WRITE the sequence in the table if found.\nUse external search ONLY for find missing sequences, not searching for other concepts. After adding, double check whether the sequences are successfully added.\n\n- Treat source/reference columns as actionable clues, not inert text. If a row\n  contains a reference, DOI-like text, accession, UniProt ID, protein/gene name,\n  species, or database hint, use it to verify or complete missing fields.\n- For biomineralization/protein templates, if a `sequence`, `amino_acid_sequence`,\n  or similarly named field is empty while `sequence_source`, `source`,\n  `reference`, or neighboring fields mention a UniProt accession/ID or a\n  publication, try to recover the sequence using `fetch_uniprot_sequence`,\n  `search_uniprot`, and, when the reference text is garbled, `search_crossref_works`.\n- Only fill externally found values when the match is clear from multiple clues\n  such as accession, organism, protein/gene name, title/DOI/year, or source text.\n  If the source appears plausible but not certain, leave the field empty and\n  explain the ambiguity in `review_notes`.\n- In `review_notes`, cite the external source used at a compact level\n  (for example UniProt accession and organism, or DOI/title/year) for any value\n  added from search.\n\n",
+        "script": null,
+        "enabled": true,
+        "skill_ids": [],
+        "description": "",
+        "tool_groups": [
+          "web",
+          "uniprot",
+          "crossref",
+          "ncbi"
+        ],
+        "output_columns": []
+      },
+      {
+        "id": "seq_norm",
+        "name": "sequence normalizer",
+        "prompt": "You are resolving only the sequence records listed in the seq_norm script context. The script saved only successful records; failed candidates and their diagnostics are context, not saved or verified results. Do not alter raw sequence or amino_acid_sequence fields. For each failed record, use the raw sequence and script report as a starting point, verify against the paper when needed, then write normalized_sequence and the full sequence_normalization object in the same row. sequence_normalization must record the resolved normalized_sequence, success, confidence, modifications including PTMs and terminal modifications when supported, warnings, and unresolved tokens. Never create or write processed_sequence. Preserve successful script results unless source evidence proves them wrong. Do not infer residues hidden by prose annotations, partial sequence statements, unknown tokens, or unsupported modifications. If the source cannot resolve a failed sequence, leave normalized_sequence empty and record success=false plus a concise warning in sequence_normalization. Use save_reviewed_projection_patch for these field-level changes and confirm the saved changed paths. A successful normalization represents the complete parent-residue backbone, never only its canonical portion. Do not infer normalization policy from diagnostic field names or prior notes; removed_noncanonical_residues is not permission to truncate a backbone. Modification annotations and terminal groups are not additional amino-acid residues. Verify the final backbone against source residue counts and modification positions before saving. When resolving an ambiguous marker, record its original source token in the modification metadata.",
+        "script": {
+          "timeout_seconds": 30,
+          "sha256": "78872c047b5ed9246ab1d31a0293c18ab7f0f79c318f8154f9412c1576e153d4"
+        },
+        "enabled": true,
+        "skill_ids": [],
+        "description": "",
+        "tool_groups": [
+          "web",
+          "uniprot",
+          "ncbi",
+          "crossref"
+        ],
+        "output_columns": [
+          {
+            "name": "normalized_sequence",
+            "description": "Complete parent-residue one-letter backbone, preserving every amino-acid position. Use established chemical parent mappings for modified residues and record their original identities and positions in sequence_normalization.modifications. Never omit real residues to form a canonical string. Leave empty if a parent identity cannot be established."
+          },
+          {
+            "name": "sequence_normalization",
+            "description": "Structured normalization result and diagnostics."
+          }
+        ]
+      }
+    ]
+  }
+}

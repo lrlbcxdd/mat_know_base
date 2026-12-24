@@ -440,3 +440,58 @@ def test_measurement_pipeline_isolated_and_scored_by_stage(pg, monkeypatch):
     assert [(s["tp"], s["fp"], s["fn"]) for s in scores] == [(0,1,1),(1,0,0)]
     final = service.bundle(result["bundle_ids"]["final"])["data"]["predictions"][0]
     assert final["measurements"] == [row] and "templates" not in final
+
+
+def test_mineral_v27_install_and_verify(pg, monkeypatch, tmp_path):
+    from pathlib import Path
+    from scripts import mineral_v27
+    from mkb.post_processors import registry
+
+    monkeypatch.setattr(registry, "SCRIPTS_ROOT", tmp_path / "scripts")
+    monkeypatch.setattr(registry.settings, "allow_uploaded_python", False)
+    with pg.database.session() as session:
+        with pytest.raises(PermissionError):
+            mineral_v27.install_or_check(session, install=True)
+        assert not session.query(Space).count()
+        monkeypatch.setattr(registry.settings, "allow_uploaded_python", True)
+        mineral_v27.install_or_check(session, install=True)
+        mineral_v27.install_or_check(session, install=True)
+        mineral_v27.install_or_check(session)
+        installed = session.query(Space).one()
+        script = session.query(PostProcessorScript).one()
+        assert installed.post_processors[-1]["script"]["script_id"] == str(script.script_id)
+        assert installed.version == 1
+        assert installed.review_trackable is False
+        assert installed.review_allow_search is True
+        assert "study_role" in installed.extraction_schema["templates"]["item_schema"]
+        registered = Path(script.storage_path)
+        assert registered.read_bytes() == mineral_v27.SCRIPT.read_bytes()
+        registered.write_bytes(b"# changed")
+        with pytest.raises(ValueError, match="post_processors"):
+            mineral_v27.install_or_check(session, install=True)
+        assert registered.read_bytes() == b"# changed"
+        registered.write_bytes(mineral_v27.SCRIPT.read_bytes())
+        installed.system_prompt = "Locally edited"
+        session.flush()
+        with pytest.raises(ValueError, match="system_prompt"):
+            mineral_v27.install_or_check(session, install=True)
+        assert installed.system_prompt == "Locally edited"
+
+
+def test_mineral_v27_failed_verification_rolls_back(pg, monkeypatch, tmp_path):
+    from scripts import mineral_v27
+    from mkb.post_processors import registry
+
+    monkeypatch.setattr(registry, "SCRIPTS_ROOT", tmp_path / "scripts")
+    monkeypatch.setattr(registry.settings, "allow_uploaded_python", True)
+
+    def fail(*args):
+        raise ValueError("Simulated verification failure")
+
+    monkeypatch.setattr(mineral_v27, "verify", fail)
+    with pg.database.session() as session:
+        with pytest.raises(ValueError, match="Simulated"):
+            mineral_v27.install_or_check(session, install=True)
+        assert not session.query(Space).count()
+        assert not session.query(PostProcessorScript).count()
+        assert not list(registry.SCRIPTS_ROOT.iterdir())
