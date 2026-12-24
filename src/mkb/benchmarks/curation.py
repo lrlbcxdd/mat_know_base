@@ -58,6 +58,8 @@ def configure_presentation(service, version_id, specification):
             latest[case["case_id"]] = case
     if infer["state"] != "COMPLETED" or set(latest) != expected or any(c["state"] != "COMPLETED" for c in latest.values()):
         raise ValidationError("Presentation requires a completed inference covering every case")
+    from .ionics import table
+    field = table(version["manifest"])
     proofs = {}
     for role in ("initial", "final", "human"):
         evaluation = service.eval_run(specification[f"{role}_eval_id"])
@@ -70,14 +72,14 @@ def configure_presentation(service, version_id, specification):
             raise ValidationError("Presentation evaluation stage is incorrect")
         if role == "human":
             continue
-        actual = {p["case_id"]: {"status": p["status"], "templates": p["templates"]} for p in bundle["data"]["predictions"]}
+        actual = {p["case_id"]: {"status": p["status"], field: p[field]} for p in bundle["data"]["predictions"]}
         frozen = {}
         for identifier, case in latest.items():
             snapshot = next((s for s in case["snapshots"] if s["stage"] == role), None)
             if snapshot is None:
                 raise ValidationError("Inference is missing a required stage snapshot")
             data = snapshot.get("data") or service.repo.read_json(snapshot["object"])
-            frozen[identifier] = {"status": data["status"], "templates": data["templates"]}
+            frozen[identifier] = {"status": data["status"], field: data[field]}
         if digest(actual) != digest(frozen):
             raise ValidationError("Evaluation predictions differ from the linked inference snapshots")
         proofs[role] = digest(frozen)

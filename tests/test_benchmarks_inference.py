@@ -390,3 +390,53 @@ def test_global_job_cancel_is_checked_before_agent_commit(pg, monkeypatch):
     with pg.database.session() as db:
         assert db.query(KnowledgeFrame).one().content == {}
     assert pg.benchmarks.infer_run(run["id"])["state"] == "CANCELLED"
+
+
+def test_measurement_pipeline_isolated_and_scored_by_stage(pg, monkeypatch):
+    import mkb.agents.projection as initial
+    import mkb.agents.projection_reviewer as review
+    from mkb.benchmarks.ionics import METHOD
+
+    service = pg.benchmarks
+    sid = uuid.uuid4()
+    with pg.database.transaction() as db:
+        db.add(Space(space_id=sid, name="Synthetic ionic", domain="test", purpose="tabular_database",
+                     version=1, extraction_schema={"measurements": {"type": "list"}},
+                     system_prompt="Extract samples", field_descriptions={}, review_trackable=True,
+                     post_processors=[{"id": "check", "name": "Review", "tool_groups": ["reading"]}]))
+    obj = service.add_document(b"# Synthetic experimental sample")
+    row = {"composition": "LiF", "temperature": "10", "conductivity": .01}
+    c = {"case_id": "X", "title": "Synthetic paper", "method": METHOD,
+         "targets": [{"target_id": "secret-unit-id", "measurement": row, "source_type": "table",
+                      "lower": .01, "upper": .01}],
+         "documents": [{"name": "paper.md", "object": obj}]}
+    vid = service.create_version(service.create("Synthetic")["id"], {"cases": [c]})["id"]
+    service.publish(vid)
+
+    async def extract(space_id, *, runtime, **kwargs):
+        assert "secret-unit-id" not in str(kwargs)
+        with runtime.database.session() as db:
+            frame = db.query(KnowledgeFrame).one()
+            db.add(Projection(projection_id=uuid.uuid4(), space_id=space_id, frame_id=frame.frame_id,
+                              status=ProjectionStatus.COMPLETED, space_version=1, source_type="markdown",
+                              data={"measurements": [dict(row, temperature="RT")]}))
+            db.commit()
+        return {"status": "completed"}
+
+    async def post(space_id, project_id, *, runtime, **kwargs):
+        with runtime.database.session() as db:
+            projection = db.query(Projection).one()
+            projection.data = {"measurements": [row]}
+            projection.status = ProjectionStatus.REVIEWED
+            db.commit()
+        return {"status": "completed"}
+
+    monkeypatch.setattr(initial, "_run_projection_async", extract)
+    monkeypatch.setattr(review, "_run_review_async", post)
+    run = service.create_infer(vid, {"space_id": str(sid), "model": "test", "evaluate_after": True})
+    result = service.infer(run["id"])
+    assert result["state"] == "COMPLETED"
+    scores = [service.eval_run(v)["summary"] for v in result["eval_run_ids"]]
+    assert [(s["tp"], s["fp"], s["fn"]) for s in scores] == [(0,1,1),(1,0,0)]
+    final = service.bundle(result["bundle_ids"]["final"])["data"]["predictions"][0]
+    assert final["measurements"] == [row] and "templates" not in final

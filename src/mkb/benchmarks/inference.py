@@ -12,6 +12,8 @@ from mkb.execution_context import frozen_execution
 from mkb.trace_context import trace_scope
 
 from .models import digest
+from .ionics import table
+from .ionics.values import diagnostics
 from .service import view
 
 
@@ -72,7 +74,8 @@ def snapshot_space(owner, spec):
         code_root = Path(__file__).parents[1]
         files = ("agents/projection.py", "agents/projection_reviewer.py", "agents/runner.py", "agents/_utils.py", "agents/tools/vision.py", "execution_context.py", "skills/registry.py", "agents/prompts/projection.py",
                  "agents/prompts/projection_review.py", "agents/tools/projection.py", "agents/tools/projection_review.py",
-                 "spaces/schema_utils.py", "spaces/registry.py", "post_processors/registry.py", "benchmarks/inference.py", "benchmarks/scope.py")
+                 "spaces/schema_utils.py", "spaces/registry.py", "post_processors/registry.py", "benchmarks/inference.py", "benchmarks/scope.py",
+                 "benchmarks/ionics/__init__.py", "benchmarks/ionics/values.py")
         from mkb.runtime_settings import get_setting
         from mkb.config import settings
         execution = {"retry_count": int(get_setting("agent_retry_count")),
@@ -193,7 +196,7 @@ def run_agent(service, agent, snapshot, workspace, checkpoint, progress, active)
             return checkpoint("final", result)
 
 
-def read_prediction(service, workspace, result):
+def read_prediction(service, workspace, result, field="templates"):
     from mkb.db.models import Projection
     with service.owner.database.session() as session:
         rows = session.query(Projection).filter_by(frame_id=uuid.UUID(workspace["frame_id"]),
@@ -205,13 +208,16 @@ def read_prediction(service, workspace, result):
         raise RuntimeError("Agent stage failed: " + str(result.get("message", result.get("status")))[:300])
     if not completed and not any(r["status"] == "NOT_RELEVANT" for r in records):
         raise RuntimeError("Agent did not save a completed or NOT_RELEVANT projection")
-    templates = []
+    items = []
     for record in completed:
         data = record["data"]
-        if not isinstance(data, dict) or not isinstance(data.get("templates"), list):
-            raise RuntimeError("Projection lacks templates array; incompatible Space schema")
-        templates.extend(data["templates"])
-    return {"status": "COMPLETED" if completed else "NOT_RELEVANT", "templates": templates,
+        if not isinstance(data, dict) or not isinstance(data.get(field), list):
+            raise RuntimeError(f"Projection lacks {field} array; incompatible Space schema")
+        if not all(isinstance(row, dict) for row in data[field]):
+            raise RuntimeError(f"Invalid {field} record")
+        items.extend(data[field])
+    return {"status": "COMPLETED" if completed else "NOT_RELEVANT", field: items,
+            **({"diagnostics": diagnostics(items)} if field == "measurements" else {}),
             "projections": records, "agent_result": result}
 
 
@@ -286,6 +292,7 @@ def execute(service, run_id, callback=None):
             raise InterruptedError("Bench run was cancelled, interrupted or replaced")
 
     version = service._published(payload["version_id"])
+    field = table(version["manifest"])
     latest = _latest(service, run_id)
     selected = set(payload.get("retry_case_ids", [c["case_id"] for c in version["manifest"]["cases"]]))
     current_case = None
@@ -313,7 +320,7 @@ def execute(service, run_id, callback=None):
                 def checkpoint(stage, result):
                     nonlocal current_case
                     progress({"message": f"{case['case_id']} · {stage}"})
-                    prediction = read_prediction(service, workspace, result)
+                    prediction = read_prediction(service, workspace, result, field)
                     item = {"stage": stage, "object": service.repo.put_json(prediction)}
                     current_case = service.repo.change("bench_infer_cases", current_case,
                         payload={**current_case["payload"], "snapshots": current_case["payload"]["snapshots"] + [item]},
@@ -345,8 +352,8 @@ def execute(service, run_id, callback=None):
                 item = next((s for s in record.get("snapshots", []) if s["stage"] == stage), None)
                 # A failed later postprocessor must not erase a valid initial snapshot.
                 valid = item and (stage == "initial" or saved["state"] == "COMPLETED")
-                data = service.repo.read_json(item["object"]) if valid else {"status": "FAILED", "templates": []}
-                predictions.append({"case_id": case["case_id"], "status": data["status"], "templates": data["templates"],
+                data = service.repo.read_json(item["object"]) if valid else {"status": "FAILED", field: []}
+                predictions.append({"case_id": case["case_id"], "status": data["status"], field: data[field],
                     "error": None if valid else record.get("error", "No completed attempt"),
                     "provenance": {"infer_case_id": saved["id"] if saved else None, "attempt_no": record.get("attempt_no"),
                                    "project_id": record.get("project_id"), "snapshot": item}})

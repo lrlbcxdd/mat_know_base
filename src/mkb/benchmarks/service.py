@@ -9,7 +9,8 @@ from pathlib import Path
 
 from mkb.exceptions import ConflictError, NotFoundError, ValidationError
 
-from . import judge, scoring
+from . import ionics, judge, scoring
+from .ionics import scoring as ionic_scoring
 from .models import AgentSpec, Bundle, EvalSpec, Manifest, canonical, digest
 from .repository import Repository
 
@@ -76,9 +77,10 @@ class Benchmarks:
                 except Exception:
                     errors.append(f"{case.case_id}: unavailable/corrupt document {doc.name}")
         return {"valid": not errors, "errors": errors, "warnings": warnings,
-                "case_count": len(manifest.cases), "rule_cases": sum(c.method == "rule_backbone" for c in manifest.cases),
+                "case_count": len(manifest.cases), "rule_cases": sum(c.method != "llm_judge" for c in manifest.cases),
                 "judge_cases": sum(c.method == "llm_judge" for c in manifest.cases),
-                "answer_units": sum(len(t.count_unit_ids) for c in manifest.cases for t in c.targets),
+                "answer_units": sum(len(ionic_scoring.units(c.model_dump())) if c.method == ionics.METHOD
+                                    else sum(len(t.count_unit_ids) for t in c.targets) for c in manifest.cases),
                 "can_infer": not errors and all(c.documents for c in manifest.cases) and not manifest.evaluation_only}
 
     def publish(self, identifier):
@@ -115,6 +117,9 @@ class Benchmarks:
         if bundle.version_id != version_id or {p.case_id for p in bundle.predictions} != expected:
             raise ValidationError("Result bundle case IDs/version differ from the benchmark")
         raw = bundle.model_dump()
+        table = ionics.table(version["manifest"])
+        if any(table not in pred for pred in raw["predictions"]):
+            raise ValidationError(f"Expected {table} for this benchmark")
         return view(self.repo.create("bench_prediction_bundles", {"version_id": version_id,
             "stage": bundle.stage, "source_label": bundle.source_label, "infer_run_id": bundle.infer_run_id,
             "object": self.repo.put_json(raw), "sha256": digest(raw)}, parent=version_id, state="COMPLETED"))
@@ -160,11 +165,13 @@ class Benchmarks:
 
     def create_eval(self, bundle_id, spec=None, request_key=None):
         bundle = self.bundle(bundle_id)
-        self._published(bundle["version_id"])
+        version = self._published(bundle["version_id"])
         specification = EvalSpec.model_validate(spec or {}).model_dump()
         snapshot = {**specification, "system_prompt": judge.SYSTEM_PROMPT,
                     "judge_contract_hash": hashlib.sha256(Path(judge.__file__).read_bytes()).hexdigest(),
                     "scorer_hash": hashlib.sha256(Path(scoring.__file__).read_bytes()).hexdigest()}
+        if ionics.table(version["manifest"]) == "measurements":
+            snapshot = {"scorer_version": ionics.METHOD, "scorer_hash": ionics.scorer_hash()}
         return self._new_run("bench_eval_runs", {"bundle_id": bundle_id, "version_id": bundle["version_id"],
             "spec": snapshot, "spec_sha256": digest(snapshot)}, bundle["version_id"], request_key)
 
@@ -250,7 +257,10 @@ class Benchmarks:
         left, right = self.eval_run(left_id), self.eval_run(right_id)
         if left["version_id"] != right["version_id"]:
             raise ValidationError("Comparison requires the same frozen benchmark version")
-        if (any(left["spec"][key] != right["spec"][key] for key in ("scorer_hash", "judge_contract_hash", "system_prompt"))
+        if left["spec"].get("scorer_version") == ionics.METHOD:
+            if left["spec"] != right["spec"]:
+                raise ValidationError("Comparison requires the same ionic scorer")
+        elif (any(left["spec"][key] != right["spec"][key] for key in ("scorer_hash", "judge_contract_hash", "system_prompt"))
                 or self._judge_key({}, left["spec"]) != self._judge_key({}, right["spec"])):
             raise ValidationError("Comparison requires the same scorer, Judge model, prompt and generation settings")
         a, b = {c["case_id"]: c for c in left["cases"]}, {c["case_id"]: c for c in right["cases"]}
@@ -263,7 +273,10 @@ class Benchmarks:
         if row["state"] != "QUEUED":
             raise ConflictError("Evaluation is not queued; create a new evaluation to re-score")
         specification = row["payload"]["spec"]
-        if (specification["scorer_hash"] != hashlib.sha256(Path(scoring.__file__).read_bytes()).hexdigest()
+        if specification.get("scorer_version") == ionics.METHOD:
+            if specification["scorer_hash"] != ionics.scorer_hash():
+                raise ConflictError("Ionic scoring changed since queuing")
+        elif (specification["scorer_hash"] != hashlib.sha256(Path(scoring.__file__).read_bytes()).hexdigest()
                 or specification["judge_contract_hash"] != hashlib.sha256(Path(judge.__file__).read_bytes()).hexdigest()):
             raise ConflictError("Scoring code changed after this evaluation was queued; create a new evaluation")
         row = self._claim_run("bench_eval_runs", row)
@@ -283,7 +296,9 @@ class Benchmarks:
                 result_row = self.repo.create("bench_eval_cases", result, parent=run_id, slot=case["case_id"], state="RUNNING")
                 pending_row, pending_result = result_row, result
                 try:
-                    if prediction["status"] not in ("COMPLETED", "NOT_RELEVANT"):
+                    if case["method"] == ionics.METHOD:
+                        score = ionic_scoring.score(case, prediction)
+                    elif prediction["status"] not in ("COMPLETED", "NOT_RELEVANT"):
                         count = sum(len(t["count_unit_ids"]) for t in case["targets"])
                         score = scoring.finish(dict(tp=0, fp=0, fn=count, gold_count=count, matched=[],
                             missing=[u for t in case["targets"] for u in t["count_unit_ids"]], extra=[], ignored=[],
@@ -334,7 +349,9 @@ class Benchmarks:
                                  guard=("bench_eval_runs", run_id, ("RUNNING",)))
                 results.append(result)
                 pending_row = pending_result = None
-            summary = scoring.summarize(results, len(version["manifest"]["cases"]))
+            cases = version["manifest"]["cases"]
+            summary = (ionic_scoring.summarize(results, cases) if cases[0]["method"] == ionics.METHOD
+                       else scoring.summarize(results, len(cases)))
             state = "COMPLETED" if summary["official"] else "NEEDS_REVIEW"
             return self._set_state("bench_eval_runs", run_id, state, summary=summary, api_calls=calls, cached_cases=reused)
         except BaseException as exc:
@@ -416,6 +433,9 @@ class Benchmarks:
         from .inference import snapshot_space
         spec = AgentSpec.model_validate(agent).model_dump()
         space = snapshot_space(self.owner, spec)
+        schema = space["definition"]["extraction_schema"]
+        if ionics.table(version["manifest"]) not in schema.get("properties", schema):
+            raise ValidationError("Space schema does not match this benchmark")
         return self._new_run("bench_infer_runs", {"version_id": version_id, "agent": spec,
             "space_snapshot": space, "agent_sha256": digest({"agent": spec, "space": space})}, version_id, request_key)
 

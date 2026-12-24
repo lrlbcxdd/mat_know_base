@@ -100,14 +100,56 @@ class Case(BaseModel):
         return self
 
 
+class MeasurementTarget(Contract):
+    target_id: str = Field(min_length=1)
+    measurement: dict[str, Any]
+    source_type: str = Field(min_length=1)
+    lower: float = Field(gt=0, allow_inf_nan=False)
+    upper: float = Field(gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def valid_interval(self):
+        from .ionics.values import triple, conductivity
+        key = triple(self.measurement)
+        if None in key or not conductivity(self.lower) <= key[2] <= conductivity(self.upper):
+            raise ValueError("Expected a valid triple within its frozen conductivity interval")
+        if self.source_type != "图读" and self.lower != self.upper:
+            raise ValueError("Directly reported values require exact bounds")
+        return self
+
+
+class IonicCase(Contract):
+    case_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    method: Literal["ionic_conductivity_v1"]
+    targets: list[MeasurementTarget]
+    documents: list[Document] = Field(default_factory=list)
+    noncore: list[dict[str, Any]] = Field(default_factory=list)
+    empty_reason: str = ""
+    doi: str = ""
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if bool(self.targets) == bool(self.empty_reason.strip()):
+            raise ValueError("Only a reviewed empty case must specify an empty_reason")
+        for names in ([t.target_id for t in self.targets], [d.name for d in self.documents]):
+            if len(names) != len(set(names)):
+                raise ValueError("Duplicate measurement ID or document name")
+        if any(x.get("status") not in ("辅助", "排除") for x in self.noncore):
+            raise ValueError("Unexpected noncore status")
+        return self
+
+
 class Manifest(Contract):
     schema_version: Literal["1"] = "1"
-    cases: list[Case] = Field(min_length=1)
+    cases: list[Case | IonicCase] = Field(min_length=1)
     evaluation_only: bool = False
     description: str = ""
 
     @model_validator(mode="after")
     def unique_cases(self):
+        if len({isinstance(c, IonicCase) for c in self.cases}) != 1:
+            raise ValueError("Separate ionic and mineral benchmarks")
         ids = [c.case_id for c in self.cases]
         if len(ids) != len(set(ids)):
             raise ValueError("Duplicate case_id")
@@ -122,12 +164,26 @@ class Prediction(Contract):
     provenance: dict[str, Any] = Field(default_factory=dict)
 
 
+class IonicPrediction(Contract):
+    case_id: str
+    status: Literal["COMPLETED", "NOT_RELEVANT", "FAILED", "CANCELLED", "INTERRUPTED"] = "COMPLETED"
+    measurements: list[dict[str, Any]]
+    error: str | None = None
+    provenance: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def explicit_empty(self):
+        if self.status != "COMPLETED" and self.measurements:
+            raise ValueError("Only completed ionic predictions may contain measurements")
+        return self
+
+
 class Bundle(Contract):
     schema_version: Literal["1"] = "1"
     version_id: str
     stage: Literal["initial", "final", "external"] = "external"
     source_label: str = "External result"
-    predictions: list[Prediction]
+    predictions: list[Prediction | IonicPrediction]
     infer_run_id: str | None = None
 
     @model_validator(mode="after")

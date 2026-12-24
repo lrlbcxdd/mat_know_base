@@ -56,6 +56,7 @@ def build_projection_reviewer_agent(
     tool_groups: list[str] | None = None,
     skill_ids: list[str] | None = None,
     output_columns: list[dict] | None = None,
+    enable_vision: bool = False,
 ) -> Agent:
     """Create a projection reviewer agent.
 
@@ -88,6 +89,9 @@ def build_projection_reviewer_agent(
     optional_tools = []
     if "reading" in groups:
         optional_tools.extend(reading_tools(runtime))
+        if enable_vision:
+            from mkb.agents.tools.vision import vision_tools
+            optional_tools.extend(vision_tools(runtime))
     search_names = [group for group in groups if group in {"web", "uniprot", "crossref", "ncbi"}]
     if search_names:
         optional_tools.extend(get_projection_review_search_tools(search_names))
@@ -246,6 +250,16 @@ async def _run_review_async(
                 "message": f"No completed projections for space {space_id} and project {project_id}",
             }
 
+        measurement_schema = "measurements" in (space.extraction_schema or {})
+        if measurement_schema:
+            from mkb.benchmarks.ionics.values import diagnostics
+            checks = []
+            for item in projections_for_count:
+                measurements = (item.data or {}).get("measurements", [])
+                if isinstance(measurements, list) and all(isinstance(r, dict) for r in measurements):
+                    checks.append({"id": str(item.projection_id), "rows": len(measurements),
+                                   "issues": diagnostics(measurements)["issues"]})
+
         current_space_version = space.version
         stale_versions = [
             p.space_version
@@ -318,6 +332,7 @@ async def _run_review_async(
         tool_groups=tool_groups,
         skill_ids=skill_ids,
         output_columns=processor.get("output_columns"),
+        enable_vision=measurement_schema,
     )
     runner = AgentRunner(agent=agent, app_name=APP_NAME, trace_context={"project_ids": [str(project_id)], "stage": "post_process", "processor_id": selected_reviewer_id, "processor_name": processor.get("name"), "space_id": str(space_id)})
 
@@ -363,6 +378,10 @@ async def _run_review_async(
             if isinstance(column, dict) and column.get("name")
         )
         message += f" Allowed post-processor output columns: {names}."
+    if measurement_schema:
+        message += (" Verify sample series, units and plots with reading and vision tools. "
+                    "These checks are diagnostics only. Review before changing any record. "
+                    + _compact_followup_context(checks))
     if script_decision["context"] is not None:
         message += f" Script pre-check context: {_compact_followup_context(script_decision['context'])}."
 

@@ -1,0 +1,66 @@
+{
+  "name": "liverpool_ionics_core_v4_3",
+  "domain": "solid-state lithium electrolytes",
+  "purpose": "tabular_database",
+  "description": "LI-core-v4.3 · 从原文和补充材料提取固态电解质锂离子电导率。按组成、测温、代表电导率评测。",
+  "system_prompt": "只依据所给主文和附件提取本研究有交流阻抗谱（ACIS/EIS）证据的固态电解质锂离子电导率。先核对方法能否覆盖对应样品或系列，再核对结果归属。主样、对照、未掺杂和低性能样品同等处理，不只取最佳值。仅转引、背景值和无法归属本文实验的对照不输出。样品另有文献引用时，保留有本文实验依据的结果并注明来源。\n排除单频交流、独立直流、独立晶界、电极、模拟、扩散换算及载流子不清的结果。作者独立测量电子分量并明确分列离子值时取离子值，分离过程不明须注明。未分离的混合值不收，除非作者明确认定离子主导且同材料、状态及可比温度的独立证据支持忽略电子贡献，此时注明离子主导近似。不得自行扣减电子分量。\n收录直接报值和作者明确比较样品、工艺或相态的各组可定位测温，包括温度或倒温轴上可逐一对应的共同测点。纯温度扫描不穷举。只报室温填 RT，缺测温不收。不得用制备温度、最近配方或邻近温度补点。检查图例、对数底、σT 与单位，仅估读能唯一绑定的离散点。图中文字也是直接报值，无需另有散点。作者基于本文合格实验报告的跨温拟合、插值、外推分别标记，不自行推算。\n按原文保留化学计量，疑似异常写入 notes，不凭价态修正。先排除条件、单位和分量差异。同一结果冲突时优先采用系列汇总表、结果正文、图中数值标注、摘要或结论、图点估读，依次选择。独立证据证实错配时取有交叉印证的原文值，注明冲突及依据。无法裁决只暂缓该条。\n不同条件分行，同一结果只计一次。Total 优先，Bulk 同行保留，仅有 Bulk 时用 Bulk。仅分量不明填 unspecified，两个分量留空。仅实测或推算不明填 reported_unspecified。两者均不能替代实验归属核验。无合格结果返回空 measurements。",
+  "extraction_schema": {
+    "measurements": {
+      "type": "list",
+      "description": "一个独立结果一行。以原文为依据，注明样品和来源。同条件只选一个主值，缺失分量留空。",
+      "item_schema": {
+        "composition": {
+          "type": "string",
+          "required": true,
+          "description": "本研究具体样品的化学式，保留化学计量。名义组成、杂相或取代量在 notes 说明。"
+        },
+        "temperature": {
+          "type": "string",
+          "required": true,
+          "description": "用摄氏度数值字符串表示测温，不带单位，例如 \"24.85\"、\"-30\"。K 减 273.15。只报室温则填 \"RT\"，不可自行补成 25。缺温不收。"
+        },
+        "conductivity": {
+          "type": "number",
+          "required": true,
+          "description": "正数，单位 S/cm。优先 Total，其次 Bulk，若仅分量未明则填原文可归属的离子电导率。"
+        },
+        "log10_conductivity": {
+          "type": "number",
+          "description": "程序从 conductivity 派生常用对数，Agent 留空，不参与独立评分。"
+        },
+        "conductivity_type": {
+          "type": "string",
+          "required": true,
+          "description": "total、bulk 或 unspecified。依据原文或电阻归属判断。仅无法区分体相与整体时填 unspecified，bulk_conductivity 和 total_conductivity 均为 null。"
+        },
+        "bulk_conductivity": {
+          "type": "number",
+          "description": "同一条件下的晶粒内部离子电导率，正数，S/cm。缺失为 null。"
+        },
+        "total_conductivity": {
+          "type": "number",
+          "description": "同一条件下的整体离子电导率，正数，S/cm。缺失为 null。不得直接相加电导率分量。"
+        },
+        "sample_condition": {
+          "type": "string",
+          "description": "用于区分同组成同温度的试样，保留原样品编号及相关晶相、工艺、密度或方向。无需区分且未说明时留空。"
+        },
+        "value_basis": {
+          "type": "string",
+          "required": true,
+          "description": "仅 measured（实测，含同温阻抗等效电路拟合）、fitted（跨温拟合）、interpolated（插值）、extrapolated（外推）、reported_unspecified（作者报值但来源性质未明）。图读是取值方式，不是结果性质。"
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "description": "主文或补充材料及可核查的位置，如页码、表号、图号与图例、章节。注明各分量依据。"
+        },
+        "notes": {
+          "type": "string",
+          "description": "记录原始单位、换算、图点及读数区间、载流子或分量证据、疑点。采用离子主导近似时必须注明独立验证与判定依据。"
+        }
+      }
+    }
+  },
+  "review_prompt": "按 LI-core-v4.3 独立核对正文、图表和附件。先查样品是否属于本文交流阻抗实验，检查遗漏的对照、低性能样品、多温度系列和作者推算值，剔除仅转引或实验归属不明的值。核对原式、测温与工艺、RT、载流子、Total 与 Bulk、图轴单位、分量及 value_basis。检查是否擅改化学式、猜测配方或补点。核对冲突值的证据顺序和独立反证，写清来源与理由。对重复报告去重，不合并不同试样。局部争议或空结果须复查其余可独立确认的记录。log10_conductivity 由程序计算。"
+}
