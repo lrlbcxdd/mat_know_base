@@ -56,6 +56,14 @@ def test_fold_only_one_credited_unit_and_distinguish_repetitions():
     assert counts(evaluate(c, a["measurement"], a["measurement"])) == (1,1,0)
 
 
+def test_distinct_trial_conditions_can_be_shortened_without_penalty():
+    c = case(item("A", .02, sample="700 ℃ 烧结，A"), item("B", .02, sample="800 ℃ 烧结，B"))
+    a = dict(c["targets"][0]["measurement"], sample_condition="sintered at 700 °C")
+    b = dict(a, sample_condition="800℃")
+    assert counts(evaluate(c, a, b)) == (1,0,0)
+    assert counts(evaluate(c, b, b)) == (1,1,0)
+
+
 def test_interval_matching_uses_augmenting_paths():
     a,b = item("A", 2, bounds=(1,3)), item("B", 3, bounds=(2,4))
     for x,y in [(2,1), (1,2), (3,4)]:

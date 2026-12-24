@@ -1,8 +1,9 @@
 """One vote per paper-local triple. Preserve every source row and prediction."""
 from collections import Counter, defaultdict
+import re
 
 from ..scoring import rates
-from .values import FIELDS, conductivity, diagnostics, triple
+from .values import FIELDS, conductivity, diagnostics, triple, temperature
 
 
 def units(case):
@@ -46,6 +47,29 @@ def _condition(row):
     return "".join(str(row.get("sample_condition") or "").casefold().split()).replace("°c", "℃")
 
 
+def _condition_aliases(bindings):
+    """Recognize an explicit preparation temperature only when unique in this series."""
+    aliases = defaultdict(set)
+    for prefix, condition in bindings:
+        for token in re.findall(r"(?<![\d.])\d+(?:\.\d+)?(?:℃|k\b)", condition):
+            value = temperature(token)
+            if value is not None and value != prefix[1]:
+                aliases[prefix, value].add(condition)
+    return aliases
+
+
+def _sample(prefix, row, bindings, aliases):
+    text = _condition(row)
+    if not text or (prefix, text) in bindings:
+        return text
+    tokens = re.findall(r"(?<![\d.])\d+(?:\.\d+)?(?:℃|k\b)", text)
+    if len(tokens) == 1:
+        options = aliases.get((prefix, temperature(tokens[0])), set())
+        if len(options) == 1:
+            return next(iter(options))
+    return text
+
+
 def score(case, prediction):
     grouped = units(case)
     keys = list(grouped)
@@ -61,7 +85,9 @@ def score(case, prediction):
     for i, key in enumerate(keys):
         for condition in conditions[i]:
             bindings[key[:2], condition].add(i)
-    allowed = [bindings.get((v[:2], _condition(row))) for v, row in zip(values, rows)]
+    aliases = _condition_aliases(bindings)
+    samples = [_sample(v[:2], row, bindings, aliases) for v, row in zip(values, rows)]
+    allowed = [bindings.get((v[:2], sample)) for v, sample in zip(values, samples)]
     edges = defaultdict(list)
     for i, k in enumerate(keys):
         for j, v in enumerate(values):
@@ -75,12 +101,12 @@ def score(case, prediction):
     duplicate = set()
     for i, j in hits.items():
         # Only explicitly distinct evidence from a collapsed group can be neutral.
-        seen = {_condition(rows[j])}
+        seen = {samples[j]}
         for other in edges[i]:
             if other in used:
                 continue
-            sample = _condition(rows[other])
-            if (len(gold[i]) > 1 and _condition(rows[j]) in conditions[i]
+            sample = samples[other]
+            if (len(gold[i]) > 1 and samples[j] in conditions[i]
                     and sample in conditions[i] and sample not in seen):
                 ignored.append({"index": other, "reason": "same unit, distinct documented sample"})
                 seen.add(sample)

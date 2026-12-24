@@ -72,8 +72,9 @@ def temperature(value):
 
 
 def conductivity(value):
-    text = str(value).strip().replace("−", "-").replace("μ", "µ").replace("⁻¹", "^-1")
+    text = str(value).strip().replace("−", "-").replace("μ", "µ")
     text = re.sub(r"10([⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹]+)", lambda m: "10^" + m[1].translate(SUP), text)
+    text = text.replace("⁻¹", "^-1")
     text = re.sub(r"\s*[×x*]\s*10\^\s*", "e", text)
     match = re.fullmatch(rf"\+?({NUMBER})\s*((?:m|µ|u)?S(?:/(?:cm|m)|\s*·?\s*(?:cm|m)\^?-1))?", text)
     if not match:

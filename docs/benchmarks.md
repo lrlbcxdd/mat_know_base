@@ -253,3 +253,89 @@ one-off verification. Promote reusable verification into tests. Commit a
 reviewable change with its tests and docs, push only to an authorized feature
 branch, and compare remote and local commit IDs. Do not force-push or merge
 without approval. Report any test skips and unpushed commits.
+
+## Ionic conductivity
+
+Use the same Bench page, API and stage bundles as the mineral benchmark.
+The [example Space](../examples/spaces/liverpool_ionics_core_v4_3.json)
+contains general extraction and review instructions only. Import it as a
+separate Space. The reviewer receives deterministic diagnostics and visual
+tools when the Space has a measurements table. Logarithms and checks live
+in snapshot diagnostics. Raw Agent rows are never patched by the scorer.
+
+### Code map
+
+| Path under `src/mkb/benchmarks/ionics/` | Role |
+| --- | --- |
+| `dataset.py` | Check a local release, retain the source IDs and bounds, optionally prepare private text and images |
+| `values.py` | Parse formulas, temperatures and units, diagnose missing evidence and conflicting components |
+| `scoring.py` | Group experimental rows, match one-to-one and aggregate record, field and paper metrics |
+| `__init__.py` | Table selection and scorer fingerprint |
+
+The page-specific tables live in `frontend/src/components/BenchIonics.tsx`.
+Synthetic examples are in `tests/test_benchmarks_ionics.py`. The PostgreSQL
+test in `tests/test_benchmarks_inference.py` exercises both stages with
+substitute agents and a dedicated temporary schema.
+
+### Import
+
+Run from an initialized local MKB environment. For assessment alone, omit
+`--with-documents`. For a full version install pypdfium2 and Pillow in the
+local interpreter. The optional page renderer needs no API. It captures PDF
+text and full page images for the primary PDF and each PDF supplement. It
+does not perform OCR. Verify figure legibility before launching paid jobs.
+The manifest includes private GT and must stay in local storage.
+
+```sh
+mkb bench create 'Lithium Ionic Conductivity'
+mkb bench draft-ionics BENCH_ID --input /path/to/release.freeze.json --with-documents
+mkb bench validate VERSION_ID
+mkb bench publish VERSION_ID
+```
+
+The draft command consumes a local lockfile with checksums for the rules
+and a separate frozen GT manifest. It expects the release directory layout
+defined by `load_release`. It never publishes or starts inference. Other
+datasets may use a standard JSON manifest with the new method. Do not mix
+methods from the two domains in the same version.
+
+A minimal evaluation-only manifest using synthetic values follows.
+
+```json
+{"evaluation_only":true,"cases":[
+  {"case_id":"demo","title":"Synthetic example","method":"ionic_conductivity_v1",
+   "targets":[{"target_id":"a","source_type":"table","lower":0.01,"upper":0.01,
+     "measurement":{"composition":"LiF","temperature":"10","conductivity":0.01}}]}
+]}
+```
+
+Use `measurements` instead of `templates` in predictions. Include every case.
+Download the version-specific result template on the Runs tab. Only use an
+empty array with COMPLETED for an explicit empty result. A case with no
+targets must include its adjudicated `empty_reason`. No Judge is called.
+
+### Scoring conventions
+
+- Retain every GT row. Each distinct normalized composition, temperature and
+  representative conductivity **within one paper** contributes one unit.
+  The alignment lists all GT IDs for that unit. One matching sample is
+  sufficient. Two different documented samples sharing that triple can
+  both be returned without an extra penalty. Repeating the same sample is
+  an extra prediction. Explicit matching sample labels and unique preparation
+  temperatures disambiguate samples. Arbitrary natural-language paraphrases
+  are not guaranteed to resolve.
+- Exact numbers use decimal units in S/cm and Celsius. RT remains symbolic.
+  Only targets marked 图读 can specify a nonzero inclusive conductivity interval.
+  Do not infer component, unit or charge corrections from the answer key.
+- Maximum bipartite matching determines hits. A second alignment using two
+  equal fields explains errors without awarding partial record credit. The
+  same pairs drive all three field diagnostics. Known auxiliary triples are
+  neutral. Excluded outputs are errors. Unresolved novel entries are provisional
+  extras and block official status. Changes to a frozen reference require a
+  new version.
+- Micro metrics pool positive papers. Macro F1 weights each positive paper
+  equally. Full hit allows extras, exact requires no extras. Successful empty
+  controls and their extra records are reported separately. Failure cannot
+  pass an empty control. Incomplete or failed runs are never official.
+- Keep raw, scored and derived counts separate. A perfect GT replay tests
+  the software only. It is not an extraction baseline.

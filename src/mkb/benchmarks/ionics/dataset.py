@@ -62,8 +62,7 @@ def load_release(lockfile, service=None):
             or sum(len(c["targets"]) for c in cases) != meta["core_rows"]):
         raise ValueError("Incomplete GT")
     manifest = Manifest(cases=cases, description=f"{lock['version']} · {lock['gt_manifest_sha256']}",
-                    evaluation_only=True).model_dump()
-
+                        evaluation_only=True).model_dump()
 
     if service is None:
         return manifest
