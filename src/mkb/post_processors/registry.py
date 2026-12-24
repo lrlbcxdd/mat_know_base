@@ -8,6 +8,8 @@ import sys
 import uuid
 from pathlib import Path
 from typing import BinaryIO
+from tempfile import TemporaryDirectory
+from mkb import runtime_sql
 
 from mkb.db.engine import SyncSessionLocal
 from mkb.db.models import PostProcessorScript
@@ -49,6 +51,18 @@ def create_script(filename: str, stream: BinaryIO) -> dict:
     if not safe_name.lower().endswith(".py"):
         raise ValueError("Post-processor script uploads must be Python (.py) files.")
     script_id = uuid.uuid4()
+    if runtime_sql.enabled():
+        from io import BytesIO
+        from mkb.web.uploads import copy_stream_bounded
+        buf = BytesIO()
+        copy_stream_bounded(stream, buf, max_bytes=settings.upload_max_file_mb * 1024 * 1024)
+        with SyncSessionLocal() as session:
+            script = PostProcessorScript(script_id=script_id, filename=safe_name,
+                name=Path(safe_name).stem.replace("_", " ").strip() or safe_name)
+            session.add(script)
+            runtime_sql.store_script(session, script, buf.getvalue())
+            session.commit()
+            return _script_to_dict(script)
     SCRIPTS_ROOT.mkdir(parents=True, exist_ok=True)
     target = SCRIPTS_ROOT / f"{script_id.hex}_{safe_name}"
     write_stream_bounded(
@@ -74,11 +88,12 @@ def delete_script(script_id: str | uuid.UUID) -> dict:
         script = session.query(PostProcessorScript).filter_by(script_id=sid).first()
         if not script:
             return {"error": f"Post-processor script {script_id} not found."}
-        path = Path(script.storage_path)
+        path = None if script.storage_path.startswith("sql:") else Path(script.storage_path)
         name = script.name
         session.delete(script)
         session.commit()
-    path.unlink(missing_ok=True)
+    if path:
+        path.unlink(missing_ok=True)
     return {"ok": True, "deleted": name}
 
 
@@ -105,8 +120,21 @@ def run_script(script_config: dict | None, payload: dict) -> dict:
             script = session.query(PostProcessorScript).filter_by(script_id=sid).first()
             if not script:
                 raise ValueError(f"Post-processor script '{raw_id}' was not found.")
-            script_path = Path(script.storage_path).resolve()
+            if script.storage_path.startswith("sql:"):
+                code = runtime_sql.script_bytes(session, script)
+            else:
+                code = None
+                script_path = Path(script.storage_path).resolve()
             script_info = _script_to_dict(script)
+        if code is not None:
+            with TemporaryDirectory(prefix="mkb-processor-") as directory:
+                script_path = Path(directory) / "processor.py"
+                script_path.write_bytes(code)
+                return _execute(script_path, script_info, script_config, payload)
+    return _execute(script_path, script_info, script_config, payload)
+
+
+def _execute(script_path, script_info, script_config, payload):
     if not script_path.is_file():
         raise ValueError(f"Post-processor script file '{script_info['filename']}' is missing.")
     try:

@@ -122,13 +122,12 @@ def write_projection_trace(
     frame_id: str | None = None,
     details: dict | None = None,
 ) -> None:
-    """Append projection-agent trace events to local JSONL under the log dir.
+    """Append projection-agent trace events to PostgreSQL or local JSONL.
 
     One file per projection (`projection_<id>.jsonl`). If projection id is not
     available, events are grouped under frame (`frame_<id>.jsonl`).
     """
     try:
-        _TRACE_DIR.mkdir(parents=True, exist_ok=True)
         if projection_id:
             fname = f"projection_{projection_id}.jsonl"
         elif frame_id:
@@ -143,6 +142,12 @@ def write_projection_trace(
             "frame_id": frame_id,
             "details": details or {},
         }
+        from mkb import runtime_sql
+        if runtime_sql.enabled():
+            from mkb.agent_traces import redact
+            runtime_sql.append_event(fname, json.dumps(redact(payload), ensure_ascii=False, default=str) + "\n")
+            return
+        _TRACE_DIR.mkdir(parents=True, exist_ok=True)
         with (_TRACE_DIR / fname).open("a", encoding="utf-8") as f:
             f.write(json.dumps(payload, ensure_ascii=False, default=str) + "\n")
     except Exception as exc:

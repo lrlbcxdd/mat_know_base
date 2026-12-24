@@ -12,7 +12,7 @@ from __future__ import annotations
 from enum import Enum
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, field_validator
@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     # separate storage service. "file" writes beneath object_store_root and
     # "s3" talks to an S3-compatible endpoint.
     object_store_backend: str = "sql"
+    runtime_storage: Literal["auto", "postgres"] = "auto"  # postgres for non-web workers using a portable DB
     object_store_root: str = "data/objects"
     # Bucket names stay meaningful for every backend: they are the logical
     # namespaces recorded on assets and swept by maintenance.

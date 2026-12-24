@@ -137,21 +137,17 @@ def _processed_bundle_exists(
     processed_asset: ProcessedAsset,
     object_store: ObjectStore,
 ) -> bool:
-    """Check whether the processed output still exists both locally and in S3."""
+    """Check whether the processed output still exists in all required stores."""
     metadata = processed_asset.conversion_metadata or {}
     local_dir = metadata.get("local_dir")
     primary_relpath = metadata.get("primary_relpath")
     artifact_files = metadata.get("artifact_files") or []
 
-    if not local_dir or not primary_relpath:
-        return False
-
-    local_root = Path(local_dir)
-    if not (local_root / primary_relpath).exists():
-        return False
-
-    for relpath in artifact_files:
-        if not (local_root / relpath).exists():
+    if getattr(object_store, "authoritative", False) is not True:
+        if not local_dir or not primary_relpath:
+            return False
+        local_root = Path(local_dir)
+        if not all((local_root / rel).exists() for rel in [primary_relpath, *artifact_files]):
             return False
 
     if not object_store.exists(processed_asset.s3_bucket, processed_asset.s3_key):

@@ -13,6 +13,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from mkb import runtime_sql
 from mkb.trace_context import current_trace_context
 
 logger = logging.getLogger(__name__)
@@ -67,8 +68,10 @@ class TraceRecorder:
         self.metadata["project_ids"] = list(dict.fromkeys(str(p) for p in self.metadata["project_ids"] if p and str(p) != "__upload__"))
         self._explicit_projects = bool(self.metadata["project_ids"])
         try:
-            self.directory = trace_root() / self.metadata["trace_id"]
-            self.directory.mkdir(parents=True, exist_ok=False)
+            self._postgres = runtime_sql.enabled()
+            if not self._postgres:
+                self.directory = trace_root() / self.metadata["trace_id"]
+                self.directory.mkdir(parents=True, exist_ok=False)
             self._save_metadata()
             self.trace_id = self.metadata["trace_id"]
         except Exception:
@@ -80,9 +83,20 @@ class TraceRecorder:
         self._failed = True
 
     def _save_metadata(self):
+        if self._postgres:
+            runtime_sql.save_metadata(redact(self.metadata))
+            return
         temporary = self.directory / "metadata.tmp"
         temporary.write_text(json.dumps(redact(self.metadata), ensure_ascii=False, default=str), encoding="utf-8")
         temporary.replace(self.directory / "metadata.json")
+
+    def _append(self, row):
+        line = json.dumps(row, ensure_ascii=False, default=str) + "\n"
+        if self._postgres:
+            runtime_sql.append_event(self.trace_id, line)
+        else:
+            with (self.directory / "events.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(line)
 
     def record(self, event):
         if self._failed:
@@ -91,8 +105,7 @@ class TraceRecorder:
             raw = redact(event.model_dump(mode="json", exclude_none=True))
             self._count += 1
             row = {"index": self._count, "recorded_at": _now(), "event": raw}
-            with (self.directory / "events.jsonl").open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+            self._append(row)
             # Use explicit tool arguments rather than guessing project IDs from UUIDs.
             for part in (raw.get("content") or {}).get("parts", []):
                 args = (part.get("function_call") or {}).get("args") or {}
@@ -122,8 +135,7 @@ class TraceRecorder:
                 self.metadata["has_agent_events"] = True
                 self._save_metadata()
             row = redact({**row, "index": self._count, "timestamp": _now()})
-            with (self.directory / "events.jsonl").open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+            self._append(row)
         except Exception:
             self._disable()
 
@@ -140,6 +152,8 @@ class TraceRecorder:
 
 def list_traces():
     """Return metadata, inferring missing progress-log flags from old archives."""
+    if runtime_sql.enabled():
+        return runtime_sql.list_traces()
     root = trace_root()
     if not root.exists():
         return []
@@ -174,6 +188,8 @@ def read_trace(trace_id: str):
         identifier = str(uuid.UUID(trace_id))
     except ValueError:
         return None
+    if runtime_sql.enabled():
+        return runtime_sql.read_trace(identifier)
     directory = trace_root() / identifier
     try:
         metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))

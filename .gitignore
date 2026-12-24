@@ -60,3 +60,8 @@ logs/
 *.sqlite3-wal
 *.log
 .pytest_cache/
+
+# Portable databases include private papers, traces and Bench labels.
+*.dump
+*.dump.sha256
+*.dump.partial.*

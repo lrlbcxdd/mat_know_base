@@ -45,7 +45,8 @@ def verify(session, space, expected):
     script = session.get(PostProcessorScript, uuid.UUID(binding["script_id"]))
     if not script:
         raise ValueError("Missing registered script")
-    actual = portable_space(stored, Path(script.storage_path).read_bytes())
+    from mkb.runtime_sql import script_bytes
+    actual = portable_space(stored, script_bytes(session, script))
     changed = sorted(k for k in actual.keys() | expected.keys() if actual.get(k) != expected.get(k))
     if changed:
         raise ValueError("v27 differs in: " + ", ".join(changed))
@@ -69,11 +70,19 @@ def install_or_check(session, *, install=False):
     binding.pop("sha256")
     binding["script_id"] = str(sid)
     folder = registry.SCRIPTS_ROOT.resolve()
-    folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{sid.hex}_{SCRIPT.name}"
     space = Space(**config, space_id=uuid.uuid4(), version=1)
     script = PostProcessorScript(script_id=sid, name="sequence normalizer",
                                  filename=SCRIPT.name, storage_path=str(target))
+    from mkb.runtime_sql import portable, store_script
+    if portable(session):
+        session.add_all([space, script])
+        store_script(session, script, code)
+        session.refresh(space)
+        verify(session, space, expected)
+        session.commit()
+        return "Installed v27 with PostgreSQL script binding (local revision 1)"
+    folder.mkdir(parents=True, exist_ok=True)
     output = target.open("xb")
     try:
         with output:

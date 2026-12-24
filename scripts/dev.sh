@@ -37,13 +37,21 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-make server &
+"$PYTHON" -m mkb.cli api --host 127.0.0.1 --port 8503 &
 SERVER_PID=$!
 
 (
   cd frontend
-  "$NPM" run dev
+  exec "$NPM" run dev
 ) &
 FRONTEND_PID=$!
 
-wait -n "$SERVER_PID" "$FRONTEND_PID"
+# macOS ships Bash 3.2, without wait -n.
+while kill -0 "$SERVER_PID" 2>/dev/null && kill -0 "$FRONTEND_PID" 2>/dev/null; do
+  sleep 1
+done
+if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+  wait "$SERVER_PID"
+else
+  wait "$FRONTEND_PID"
+fi

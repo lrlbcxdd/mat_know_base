@@ -24,6 +24,10 @@ if [ -z "$OBJECT_STORE_BACKEND" ] && [ -f .env ]; then
     OBJECT_STORE_BACKEND=$(sed -n 's/^[[:space:]]*MKB_OBJECT_STORE_BACKEND[[:space:]]*=[[:space:]]*//p' .env | tail -n 1)
 fi
 OBJECT_STORE_BACKEND="${OBJECT_STORE_BACKEND:-sql}"
+case "$OBJECT_STORE_BACKEND" in
+    sql|s3) ;;
+    *) echo "Unsupported backend for legacy pack_data.sh. See docs/portable_database.md." >&2; exit 1 ;;
+esac
 
 S3_ENDPOINT="${MKB_S3_ENDPOINT:-http://localhost:9000}"
 S3_ACCESS_KEY="${MKB_S3_ACCESS_KEY:-minioadmin}"

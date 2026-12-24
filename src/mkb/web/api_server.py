@@ -107,6 +107,8 @@ async def _lifespan(_app: FastAPI):
     for warning in settings.validate_startup(log_level=get_setting("log_level")):
         logger.warning("UNSAFE LOCAL OVERRIDE: %s", warning)
     knowledge_base = get_knowledge_base()
+    from mkb.runtime_sql import activate
+    activate(getattr(knowledge_base, "database", None))
     knowledge_base.initialize_knowledge()
     knowledge_base.benchmarks.initialize()
     knowledge_base.benchmarks.recover_interrupted()

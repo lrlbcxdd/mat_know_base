@@ -411,15 +411,17 @@ class SQLAlchemyPostProcessorRepository:
         self._root = Path(root)
 
     @staticmethod
-    def _model(row) -> PostProcessor:
+    def _model(row, session=None) -> PostProcessor:
         path = Path(row.storage_path)
-        source = path.read_text(encoding="utf-8") if path.is_file() else ""
+        from mkb.runtime_sql import script_bytes
+        missing = not row.storage_path.startswith("sql:") and not path.is_file()
+        source = "" if missing else script_bytes(session, row).decode("utf-8")
         return PostProcessor(
             id=row.script_id,
             name=row.name,
             filename=row.filename,
             source=source,
-            metadata={"content_missing": not path.is_file()},
+            metadata={"content_missing": missing},
             created_at=row.created_at,
             updated_at=row.created_at,
         )
@@ -427,20 +429,28 @@ class SQLAlchemyPostProcessorRepository:
     def create(self, processor: PostProcessor) -> PostProcessor:
         from mkb.db.models import PostProcessorScript
 
-        self._root.mkdir(parents=True, exist_ok=True)
         path = self._root / f"{processor.id.hex}_{processor.filename}"
-        path.write_text(processor.source, encoding="utf-8")
         row = PostProcessorScript(
             script_id=processor.id,
             name=processor.name,
             filename=processor.filename,
             storage_path=str(path),
         )
+        from mkb.runtime_sql import portable, store_script
+        created = False
         try:
             with self._database.transaction() as session:
                 session.add(row)
+                if portable(session):
+                    store_script(session, row, processor.source.encode("utf-8"))
+                else:
+                    self._root.mkdir(parents=True, exist_ok=True)
+                    with path.open("x", encoding="utf-8") as f:
+                        created = True
+                        f.write(processor.source)
         except Exception:
-            path.unlink(missing_ok=True)
+            if created:
+                path.unlink(missing_ok=True)
             raise
         return processor
 
@@ -449,7 +459,7 @@ class SQLAlchemyPostProcessorRepository:
 
         with self._database.session() as session:
             row = session.get(PostProcessorScript, processor_id)
-            return self._model(row) if row else None
+            return self._model(row, session) if row else None
 
     def list(self, *, limit: int = 100, offset: int = 0) -> list[PostProcessor]:
         from mkb.db.models import PostProcessorScript
@@ -461,7 +471,7 @@ class SQLAlchemyPostProcessorRepository:
             .offset(offset)
         )
         with self._database.session() as session:
-            return [self._model(row) for row in session.scalars(statement)]
+            return [self._model(row, session) for row in session.scalars(statement)]
 
     def delete(self, processor_id: uuid.UUID) -> None:
         from mkb.db.models import PostProcessorScript
@@ -471,9 +481,10 @@ class SQLAlchemyPostProcessorRepository:
             row = session.get(PostProcessorScript, processor_id)
             if row is None:
                 raise NotFoundError(f"Post-processor not found: {processor_id}")
-            path = Path(row.storage_path)
+            path = None if row.storage_path.startswith("sql:") else Path(row.storage_path)
             session.delete(row)
-        path.unlink(missing_ok=True)
+        if path:
+            path.unlink(missing_ok=True)
 
 
 class SQLAlchemySourceRepository:

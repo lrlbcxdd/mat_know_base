@@ -74,6 +74,7 @@ class ScopedObjects:
     def __init__(self, objects, allowed, active):
         self.objects, self.allowed, self.active = objects, set(allowed), active
         self.capabilities = objects.capabilities
+        self.authoritative = getattr(objects, "authoritative", False) is True
 
     def _check(self, bucket, key):
         self.active()

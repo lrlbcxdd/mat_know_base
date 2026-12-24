@@ -24,7 +24,9 @@ def freeze_project(service, project_id):
                 continue
             seen.add(row.asset_id)
             metadata = row.conversion_metadata or {}
-            root = Path(metadata["local_dir"]).resolve() if metadata.get("local_dir") else None
+            root = None
+            if metadata.get("local_dir") and getattr(service.owner.object_store, "authoritative", False) is not True:
+                root = Path(metadata["local_dir"]).resolve()
             primary = metadata.get("primary_relpath") or Path(row.s3_key).name
             safe_path(primary)
             prefix = row.s3_key.rsplit("/", 1)[0]

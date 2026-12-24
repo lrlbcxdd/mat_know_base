@@ -495,3 +495,76 @@ def test_mineral_v27_failed_verification_rolls_back(pg, monkeypatch, tmp_path):
         assert not session.query(Space).count()
         assert not session.query(PostProcessorScript).count()
         assert not list(registry.SCRIPTS_ROOT.iterdir())
+
+
+def test_portable_runtime_roundtrip(pg, monkeypatch):
+    from io import BytesIO
+    from mkb import runtime_sql, costs, agent_traces
+    import mkb.db.engine as engine
+    from mkb.post_processors import registry
+    from mkb.config import settings
+
+    monkeypatch.setattr(engine, 'sync_engine', pg.database.engine)
+    monkeypatch.setattr(registry, 'SyncSessionLocal', pg.database.session)
+    monkeypatch.setattr(runtime_sql, '_detected', False)
+    monkeypatch.setattr(settings, 'runtime_storage', 'postgres')
+    with pytest.raises(RuntimeError, match='migration'):
+        runtime_sql.activate(pg.database)
+    with pg.database.engine.begin() as c:
+        c.exec_driver_sql(runtime_sql.DDL)
+        c.exec_driver_sql("INSERT INTO mkb_portable_release VALUES (1,'{}')")
+    monkeypatch.setattr(settings, "object_store_backend", "file")
+    with pytest.raises(RuntimeError, match="BACKEND"):
+        runtime_sql.activate(pg.database)
+    monkeypatch.setattr(settings, "object_store_backend", "sql")
+    monkeypatch.setattr(settings, "runtime_storage", "auto")
+    runtime_sql.activate(pg.database)
+    assert runtime_sql.enabled()
+    recorder = agent_traces.TraceRecorder(app_name="test", agent_name="example",
+        session_id="1", message="input", event_format="progress")
+    recorder.record_progress({"stage":"tool_call", "password":"sensitive"})
+    recorder.record_progress("next")
+    recorder.finish("COMPLETED", output="result")
+    trace = agent_traces.read_trace(recorder.trace_id)
+    assert trace["event_count"] == 2 and trace["events"][1]["message"] == "next"
+    assert trace["output"] == "result" and "sensitive" not in str(trace)
+    summary, = agent_traces.list_traces()
+    assert summary["has_agent_events"] and "output" not in summary
+    for _ in range(2):
+        request = costs.begin("example", "test")
+        costs.usage(request, {"prompt_tokens": 10, "completion_tokens": 4}, provider_id="same")
+        costs.finish(request)
+    assert costs.report()["total"] == 1
+    monkeypatch.setattr(settings, "allow_uploaded_python", False)
+    with pytest.raises(PermissionError):
+        registry.create_script("test.py", BytesIO())
+    monkeypatch.setattr(settings, "allow_uploaded_python", True)
+    script = registry.create_script("test.py", BytesIO(b"""print('{"run_agent":false}')"""))
+    assert registry.run_script(script, {})["run_agent"] is False
+    with pg.database.engine.begin() as c:
+        c.exec_driver_sql("UPDATE mkb_script_sources SET body='invalid'")
+    with pytest.raises(ValueError, match="corrupt"):
+        registry.run_script(script, {})
+    registry.delete_script(script["script_id"])
+    assert registry.list_scripts() == []
+
+
+def test_portable_no_local_fallback(pg, tmp_path):
+    from types import SimpleNamespace
+    from mkb.adapters.object_store import SqlObjectStore
+    from mkb.agents.tools.vision import _read_artifact_bytes
+    from mkb.agents.tools.reading import _read_processed_bytes
+    from mkb.processors.coordinator import _processed_bundle_exists
+    from mkb.benchmarks.scope import ScopedObjects
+    store = SqlObjectStore(pg.database)
+    store.put_bytes("processed", "dir/doc.md", b"sql")
+    store.put_bytes("processed", "dir/img.jpg", b"db-image")
+    row = SimpleNamespace(s3_key="dir/doc.md", s3_bucket="processed", conversion_metadata={
+        "local_dir": str(tmp_path), "primary_relpath":"doc.md", "artifact_files":["img.jpg"]})
+    assert _processed_bundle_exists(row, store)
+    runtime = SimpleNamespace(object_store=ScopedObjects(store, [("processed", "dir/img.jpg")], lambda: None))
+    (tmp_path / "img.jpg").write_bytes(b"wrong")
+    (tmp_path / "doc.md").write_bytes(b"wrong")
+    assert _read_artifact_bytes(row, "img.jpg", runtime=runtime) == b"db-image"
+    with pytest.raises(PermissionError):
+        _read_processed_bytes(row, runtime)

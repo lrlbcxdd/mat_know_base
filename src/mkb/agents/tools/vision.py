@@ -81,10 +81,10 @@ def _iter_project_images(session, project_id):
 def _read_artifact_bytes(
     processed: ProcessedAsset, relpath: str, *, runtime: AgentRuntime
 ) -> bytes:
-    """Read an artifact for a processed asset; try local first, then S3."""
+    """Read an artifact for a processed asset; ignore stale local mirrors for SQL."""
     metadata = processed.conversion_metadata or {}
     local_dir = metadata.get("local_dir")
-    if local_dir:
+    if local_dir and getattr(runtime.object_store, "authoritative", False) is not True:
         local_path = Path(local_dir) / relpath
         if local_path.exists():
             return local_path.read_bytes()

@@ -65,14 +65,15 @@ def snapshot_space(owner, spec):
                 from mkb.post_processors.registry import _require_uploaded_python_opt_in
                 _require_uploaded_python_opt_in()
                 script = session.query(PostProcessorScript).filter_by(script_id=uuid.UUID(config["script_id"])).first()
-                if script is None or not Path(script.storage_path).is_file():
+                from mkb.runtime_sql import script_bytes
+                if script is None:
                     raise ValidationError("Attached post-processor script is unavailable")
                 scripts[config["script_id"]] = {"script_id": config["script_id"], "name": script.name,
-                    "filename": script.filename, "object": owner.benchmarks.add_document(Path(script.storage_path).read_bytes())}
+                    "filename": script.filename, "object": owner.benchmarks.add_document(script_bytes(session, script))}
         values.update(post_processors=processors, review_allow_search=False, review_search_tools=[])
         # Retain only files used by this runner; never credentials or runtime settings.
         code_root = Path(__file__).parents[1]
-        files = ("agents/projection.py", "agents/projection_reviewer.py", "agents/runner.py", "agents/_utils.py", "agents/tools/vision.py", "execution_context.py", "skills/registry.py", "agents/prompts/projection.py",
+        files = ("agents/projection.py", "agents/projection_reviewer.py", "agents/runner.py", "agents/_utils.py", "agents/tools/vision.py", "agents/tools/reading.py", "runtime_sql.py", "execution_context.py", "skills/registry.py", "agents/prompts/projection.py",
                  "agents/prompts/projection_review.py", "agents/tools/projection.py", "agents/tools/projection_review.py",
                  "spaces/schema_utils.py", "spaces/registry.py", "post_processors/registry.py", "benchmarks/inference.py", "benchmarks/scope.py",
                  "benchmarks/ionics/__init__.py", "benchmarks/ionics/values.py")

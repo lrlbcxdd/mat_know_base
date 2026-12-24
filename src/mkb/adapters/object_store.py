@@ -245,6 +245,8 @@ class SqlObjectStore:
 
     capabilities = frozenset({Capabilities.OBJECT_STREAMING})
 
+    authoritative = True
+
     def __init__(self, database: Database, *, auto_create: bool = True):
         self._database = database
         self._closed = False

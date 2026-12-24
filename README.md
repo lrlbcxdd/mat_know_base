@@ -7,6 +7,12 @@ building structured knowledge frames, domain projections, workflows, and graphs.
 The React application is the user interface. Canonical-workflow paths remain a limited
 compatibility surface; see the [workflow lifecycle policy](docs/workflow-lifecycle-policy.md).
 
+## Restore a portable database
+
+For an existing installation with a portable PostgreSQL backup, follow the
+[single-dump restore and verification guide](docs/portable_database.md).
+The restore command refuses to replace a database. Keep all archives private.
+
 ## Install during development
 
 MKB is not yet published on PyPI. Install it directly from this repository instead.

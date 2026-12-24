@@ -11,7 +11,7 @@ import os
 import sqlite3
 import uuid
 from contextvars import ContextVar
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -64,10 +64,21 @@ def _connection():
     return connection
 
 
+@contextmanager
+def _ledger():
+    from mkb import runtime_sql
+    if runtime_sql.enabled():
+        with runtime_sql.transaction() as transaction:
+            yield runtime_sql.UsageConnection(transaction)
+    else:
+        with closing(_connection()) as db, db:
+            yield db
+
+
 def _safe_write(function):
     global _write_failures
     try:
-        with closing(_connection()) as connection, connection:
+        with _ledger() as connection:
             function(connection)
     except Exception:
         _write_failures += 1
@@ -180,7 +191,7 @@ def estimate(row):
 def report(*, project_id=None, bench_run_id=None, eval_run_id=None, scope=None, limit=100, offset=0):
     # The local ledger is small. Filtering in Python keeps project ID arrays
     # portable across SQLite builds without JSON extensions.
-    with closing(_connection()) as db:
+    with _ledger() as db:
         rows = [dict(r) for r in db.execute("SELECT * FROM requests WHERE duplicate_of IS NULL ORDER BY started_at DESC,id")]
     selected = []
     for row in rows:

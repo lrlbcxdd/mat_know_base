@@ -78,6 +78,8 @@ def _read_processed_bytes(pa: ProcessedAsset, runtime: AgentRuntime) -> bytes:
     try:
         return _require_object_store(runtime).get_bytes(pa.s3_bucket, pa.s3_key)
     except Exception:
+        if getattr(runtime.object_store, "authoritative", False) is True:
+            raise
         metadata = pa.conversion_metadata or {}
         local_dir = metadata.get("local_dir")
         primary_relpath = metadata.get("primary_relpath")
