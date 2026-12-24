@@ -4,6 +4,8 @@ Choose the guide for the work you are doing.
 
 ## Users and API consumers
 
+- [Bench setup and scoring](benchmarks.md) · [Mineral v27 installation](benchmarks.md#reproduce-the-mineral-v27-configuration) · [Ionic conductivity](benchmarks.md#ionic-conductivity)
+- [Model costs and historical usage](model_costs.md)
 - [Python API](python-api.md): supported facade, lifecycle, arguments, results, and examples
 - [Generated Python API reference](api-reference.md): typed models and grouped methods
 - [HTTP API contract](api-contract.md): routes, authentication, jobs, errors, and compatibility

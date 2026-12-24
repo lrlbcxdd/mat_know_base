@@ -233,7 +233,39 @@ List endpoints accept `include_archived=true`; otherwise archived metadata is om
 
 `Benchmarks.configure_presentation(version_id, specification)` links a published scoring version to one full inference plus initial/final/human evaluations for default display. It validates identical frozen documents, complete official coverage, correct stages, and equality of all initial/final template snapshots with the selected bundles. It stores presentation metadata outside the frozen manifest and retains original version ownership. This supports rescoring unchanged predictions with an adjudicated GT without pretending that a different extraction was run.
 
-For this private research checkout, the canonical data/delivery index is `../research/MKB_Bench/README_正式入口.md`. Private delivery snapshots are outside the repository.
+## Reproduce the mineral v27 configuration
+
+The [v27 release](../examples/spaces/biomineralization_v27.json) contains the
+schema, extraction and review prompts, search policy, ordered processors and
+normalizer checksum. It is a portable recipe. Use the installer below because
+a generic Space import cannot resolve database-local script IDs. The older
+`biomineralization_templates.json` is a legacy example and omits these bindings.
+
+Run from the repository root with MKB installed. The offline command needs no
+credentials. The other two commands use the configured PostgreSQL database.
+
+```sh
+python scripts/mineral_v27.py
+python scripts/mineral_v27.py --check-installed
+```
+
+For a new deployment only, provision the MKB schema first. Review the
+[normalizer](../examples/skills/sequence_normalizer/sequence_normalizer.py)
+and the Python execution policy. An administrator must explicitly enable
+`MKB_ALLOW_UPLOADED_PYTHON=true` for trusted installation and execution.
+Run `python scripts/mineral_v27.py --install` from the backend working
+directory with its configured storage. The installer verifies the checksum,
+registers the script with a fresh ID and creates the Space in a single database
+transaction. An identical existing Space is left intact. A different one
+causes an error. No script runs during installation. The local revision
+starts at 1, while v27 identifies the released configuration.
+
+The processor order is Default reviewer, External Finder, then seq_norm.
+Normal operation permits the configured searches. The Bench runner restricts
+processors to the frozen documents. As in the release, `review_trackable` is
+false. Run experiments in an isolated Bench workspace to avoid editing
+production results. Configuration reproducibility does not recreate a
+historical composite score, source papers, credentials or a model service.
 
 ## Where changes belong
 
@@ -253,6 +285,19 @@ one-off verification. Promote reusable verification into tests. Commit a
 reviewable change with its tests and docs, push only to an authorized feature
 branch, and compare remote and local commit IDs. Do not force-push or merge
 without approval. Report any test skips and unpushed commits.
+
+### Release checklist
+
+1. Inspect `git status --short` and the staged diff. Review configuration and
+   fixtures for private data. Run `python scripts/mineral_v27.py` and, on a
+   configured workstation, `python scripts/mineral_v27.py --check-installed`.
+2. In a clean checkout install `.[all,dev]`, run `python -m pytest` with a
+   disposable pgvector database and build the wheel. In `frontend/` run
+   `npm ci`, `npm run lint` and `npm run build`. Report skips and failures.
+   The release tests check tracked entry points and known runtime paths.
+   They do not replace review of the contents of the staged diff.
+3. Push only the approved branch. Confirm `git rev-parse HEAD` matches
+   `git ls-remote --heads origin refs/heads/BRANCH` for that branch.
 
 ## Ionic conductivity
 
@@ -280,8 +325,8 @@ substitute agents and a dedicated temporary schema.
 ### Import
 
 Run from an initialized local MKB environment. For assessment alone, omit
-`--with-documents`. For a full version install pypdfium2 and Pillow in the
-local interpreter. The optional page renderer needs no API. It captures PDF
+`--with-documents`. For a full version the `pdf`, `materials` and `all` extras include
+pypdfium2 and Pillow. The optional page renderer needs no API. It captures PDF
 text and full page images for the primary PDF and each PDF supplement. It
 does not perform OCR. Verify figure legibility before launching paid jobs.
 The manifest includes private GT and must stay in local storage.
