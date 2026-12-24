@@ -8,7 +8,7 @@ import os
 import threading
 from dataclasses import dataclass
 
-from google.adk.models.lite_llm import LiteLlm
+from mkb.agents.metered_llm import MeteredLiteLlm as LiteLlm
 
 from mkb.config import settings
 from mkb.db.engine import init_db
@@ -31,6 +31,12 @@ def ensure_llm_env() -> None:
 
 def create_llm(model: str | None = None) -> LiteLlm:
     """Create a LiteLlm instance with env setup."""
+    from mkb.execution_context import current_execution
+    execution = current_execution()
+    if execution is not None:
+        return LiteLlm(model=model or execution["model"], timeout=execution["timeout_seconds"],
+                       api_key=settings.llm_api_key or settings.openai_api_key,
+                       api_base=settings.llm_api_base or settings.openai_api_base)
     ensure_llm_env()
     from mkb.runtime_settings import get_setting
 

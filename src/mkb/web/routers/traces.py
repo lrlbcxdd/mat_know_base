@@ -9,6 +9,7 @@ from mkb.web.job_backend import list_trace_job_rows, serialize_web_job
 
 router = APIRouter()
 STAGES = {
+    "bench_judge": "Bench Judge 评测",
     "upload": "文件导入", "process": "正文／附件解析", "extract": "通用 Frame 提取",
     "project": "Space 初提", "space_extract": "Space 初提", "frame_extract": "通用 Frame 提取",
     "projection_review": "后处理", "post_process": "后处理", "frame_review": "Frame 复核",
@@ -46,6 +47,8 @@ def project_references(row):
 
 
 def _log_kind(row):
+    if row.get("source") == "judge":
+        return "judge", "Judge 评测", "冻结的评测输入、原始响应及程序校验结果；缓存复用会单独标注。"
     if row.get("event_format") == "adk" or (row.get("source") == "agent" and not row.get("event_format")):
         return "agent", "Agent 运行", "ADK 返回的模型与工具事件；是否形成 ReAct 循环以实际事件为准。"
     if row.get("has_agent_events") or any(event.get("stage") in {"agent_text", "tool_call", "tool_result", "agent_fallback"}
@@ -98,18 +101,25 @@ def _trace_matches(row, query):
 
 
 @router.get("/api/trace-projects")
-def trace_projects(q: str = "", limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0)):
+def trace_projects(q: str = "", limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0), include_removed: bool = False):
     kb = get_knowledge_base()
     rows = [_decorate(row) for row in list_traces()]
     rows.extend(_job_metadata(row) for row in _saved_jobs(kb, None, all_history=True))
     groups = {}
+    removed = set()
     for row in rows:
         for project_id in row.get("project_ids") or ["__unassigned__"]:
+            if project_id in removed:
+                continue
             if project_id not in groups:
                 collection = kb.collections.get(uuid.UUID(project_id)) if project_id != "__unassigned__" else None
+                missing = project_id != "__unassigned__" and collection is None
+                if missing and not include_removed:
+                    removed.add(project_id)
+                    continue
                 name = ((collection.name or collection.source_path or project_id) if collection is not None else
-                        ("未关联 Project 的运行" if project_id == "__unassigned__" else "无可读取的 Project · " + project_id))
-                groups[project_id] = {"project_id": project_id, "project_name": name, "items": []}
+                        ("未关联 Project 的运行" if project_id == "__unassigned__" else "已移除 Project · " + project_id))
+                groups[project_id] = {"project_id": project_id, "project_name": name, "removed_project": missing, "items": []}
             groups[project_id]["items"].append(row)
     query = q.strip().lower()
     output, matched_ids = [], set()
@@ -128,7 +138,7 @@ def trace_projects(q: str = "", limit: int = Query(100, ge=1, le=1000), offset: 
 
 
 @router.get("/api/traces")
-def traces(q: str = "", project_id: str | None = None, unassigned: bool = False, limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0)):
+def traces(q: str = "", project_id: str | None = None, unassigned: bool = False, limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0), bench_run_id: str | None = None, case_id: str | None = None):
     if project_id:
         try: project_id = str(uuid.UUID(project_id))
         except ValueError: raise HTTPException(status_code=400, detail="Invalid project ID")
@@ -139,6 +149,10 @@ def traces(q: str = "", project_id: str | None = None, unassigned: bool = False,
         rows = [row for row in rows if project_id in row.get("project_ids", [])]
     if unassigned:
         rows = [row for row in rows if not row.get("project_ids")]
+    if bench_run_id:
+        rows = [row for row in rows if row.get("bench_run_id") == bench_run_id]
+    if case_id:
+        rows = [row for row in rows if row.get("case_id") == case_id]
     if q.strip():
         query = q.strip().lower()
         rows = [row for row in rows if _trace_matches(row, query)]

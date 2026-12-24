@@ -1,21 +1,5 @@
 import pytest
-import sys
-from types import SimpleNamespace
-
-sys.modules.setdefault(
-    "mkb.agents.extraction",
-    SimpleNamespace(
-        build_extraction_agent=lambda *args, **kwargs: None,
-        run_extraction=lambda *args, **kwargs: None,
-        run_extraction_all=lambda *args, **kwargs: None,
-    ),
-)
-sys.modules.setdefault(
-    "mkb.agents.runner",
-    SimpleNamespace(AgentRunner=object, RunResult=object),
-)
-
-from mkb.agents.tools.projection_review import _set_patch_value, _summarize_data_changes  # noqa: E402
+from mkb.agents.tools.projection_review import _set_patch_value, _summarize_data_changes
 
 
 def test_set_patch_value_updates_nested_list_field():

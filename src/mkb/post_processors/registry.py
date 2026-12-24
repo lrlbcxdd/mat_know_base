@@ -94,12 +94,19 @@ def run_script(script_config: dict | None, payload: dict) -> dict:
         sid = uuid.UUID(raw_id)
     except ValueError as exc:
         raise ValueError("Post-processor script_id must be a UUID.") from exc
-    with SyncSessionLocal() as session:
-        script = session.query(PostProcessorScript).filter_by(script_id=sid).first()
-        if not script:
-            raise ValueError(f"Post-processor script '{raw_id}' was not found.")
-        script_path = Path(script.storage_path).resolve()
-        script_info = _script_to_dict(script)
+    from mkb.execution_context import current_execution
+    execution = current_execution()
+    if execution is not None:
+        frozen = execution["scripts"][raw_id]
+        script_path = Path(frozen["path"])
+        script_info = {k: frozen[k] for k in ("script_id", "name", "filename")}
+    else:
+        with SyncSessionLocal() as session:
+            script = session.query(PostProcessorScript).filter_by(script_id=sid).first()
+            if not script:
+                raise ValueError(f"Post-processor script '{raw_id}' was not found.")
+            script_path = Path(script.storage_path).resolve()
+            script_info = _script_to_dict(script)
     if not script_path.is_file():
         raise ValueError(f"Post-processor script file '{script_info['filename']}' is missing.")
     try:

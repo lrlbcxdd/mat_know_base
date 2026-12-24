@@ -1,0 +1,255 @@
+# Versioned extraction benchmarks
+
+The Bench page and `kb.benchmarks` share a single application service. Inference,
+importing predictions, evaluation, and exporting are independent operations.
+Nothing starts inference or a model request merely by opening the page.
+
+## Data contract
+
+Create a benchmark, save a draft version, verify its source objects, then publish
+it. Published GT, routes, documents and imported result bundles are immutable.
+GT changes require a new version. Document objects are SHA-256-addressed in the
+private `benchmarks` object-store bucket and verified on read.
+
+An abbreviated, synthetic manifest:
+
+```json
+{
+  "schema_version": "1",
+  "evaluation_only": true,
+  "cases": [{
+    "case_id": "EXAMPLE-01",
+    "title": "Synthetic peptide example",
+    "method": "rule_backbone",
+    "targets": [{
+      "target_id": "core",
+      "name": "Core peptide",
+      "backbone": "AAA",
+      "count_unit_ids": ["core"]
+    }],
+    "documents": []
+  }]
+}
+```
+
+For inference, use `evaluation_only: false` and provide prepared Markdown/text
+documents. Upload a document through `/api/bench-documents`, or freeze the
+processed artifacts of an explicit Project ID using `kb.benchmarks.freeze_project`.
+PDF conversion must be completed beforehand. Text names are basenames; resource
+names may include relative folders such as `images/figure.png`. Absolute paths,
+parent traversal and conflicting resource names are rejected. Source Project
+freezing verifies the registered primary-content or known bundle-hash format.
+
+`llm_judge` cases specify a nonempty `acceptance_criteria` for each target and
+may describe component-based answers. `count_unit_ids` fixes the denominator:
+a two-component answer can contribute two units, while a name-only polymer can
+contribute one. IDs and canonical backbones must be unique within the case.
+Rules and Judge routes are chosen in GT, without automatic route switching.
+
+External prediction format:
+
+```json
+{
+  "schema_version": "1",
+  "version_id": "PUBLISHED-VERSION-ID",
+  "stage": "external",
+  "source_label": "My extractor",
+  "predictions": [{
+    "case_id": "EXAMPLE-01",
+    "status": "COMPLETED",
+    "templates": [{"template_name": "Core peptide", "sequence": "AAA"}]
+  }]
+}
+```
+
+Every case must be present. `templates: []` is an explicit empty answer; a
+missing field is invalid input. Complete template objects, including notes and
+blank sequences, are preserved. Functional modules are never imported into the
+scored templates by the application. Original statuses, source hashes and
+record references belong in each prediction's `provenance`.
+
+The Web import section can download a result template for the selected dataset
+version. The wrapper is shared across benchmarks; it pre-fills the version ID,
+all case IDs, and titles in provenance, **without GT**. Blank entries start as
+`INTERRUPTED` with an explicit fill-in error, rather than invented successful
+answers. Replace each with its actual status, complete templates, and error.
+An explicitly completed empty extraction is `COMPLETED` with `templates: []`.
+The inline synthetic example describes the fields. The selected existing result
+bundle can also be downloaded in this import format. Evaluation-report JSON is
+a separate export and cannot be imported directly as a prediction bundle.
+Importing saves a bundle; only the separate Eval action starts scoring.
+
+## Inference and isolation
+
+Choose a source Space and model. Each InferRun freezes the Space schema and
+prompts, enabled processor order, skill content and resources, script bytes,
+model name, request timeout, retry configuration, vision model and code hashes.
+Credentials remain local and are never included in snapshots. Queued runs refuse
+execution if the captured code changed; create a new run for a new implementation.
+
+Each run uses a reserved validation Space; every case attempt uses a fresh
+Project/Frame. Successful cases are preserved on retry. Earlier attempts remain
+inspectable. Normal dataset lists exclude validation workspaces before pagination.
+The tool-bound database filters all mapped reads to the current case, rejects
+raw SQL/bulk updates, and validates writes at flush/commit. Object access is
+read-only and limited to frozen inputs. Transaction locks fence commits against
+Bench and background-job cancellation. GT and prior answers are not part of the
+agent runtime. Uploaded Python remains subject to MKB's existing trusted-code
+opt-in; tool scoping is not an OS sandbox for trusted scripts.
+
+V1 uses **closed documents**: reading tools are available, external searches are
+disabled and recorded as such in the run. This differs from an unrestricted
+External Finder run. Compare runs with the same document and tool-access policy.
+
+Initial, individual postprocessor and final snapshots retain full projection
+records. Stage result bundles contain only complete templates. A successful
+initial snapshot survives a later postprocessor failure; the final prediction
+then records the failed attempt, rather than silently using the earlier answer.
+Stopping a run prevents late scores/checkpoints from becoming completed results.
+A server restart marks active runs interrupted and never restarts paid work.
+
+## Scoring and Judge
+
+Rule matching uses a saved valid `normalized_sequence`. Only an absent/empty
+normalized field permits a deterministic backbone view of the original `sequence`.
+A nonempty invalid normalized field is `NEEDS_REVIEW`, never silently repaired
+from the original field. The stored Agent result
+is never overwritten. Explicit repeat units can expand; unknown polymer length
+is never invented. Modifications and terminal groups are outside this rubric.
+Only explicitly listed auxiliary backbones are neutral.
+Accepted notation includes standard title-case three-letter residues, explicit
+phosphoresidues (`pSer`, `pThr`, `pTyr`), and single-residue counts such as `S5`.
+An attached `[P]` on S/T/Y is ambiguous by default. Its meaning must be frozen
+in the case's `notation_policy`: `attached_p` is `phosphate` or `proline`, with
+nonempty `evidence` giving the source adjudication. Candidate notes and whichever
+interpretation would match GT cannot choose this policy. Existing published
+versions remain immutable; add the source policy in a new version. Ordinary
+SP/TP/YP and explicit proline repeats `[P]3` preserve real P residues.
+Parsing creates a comparison view only. A valid but incorrect saved normalized
+sequence is still scored as saved, even if the original notation was correct.
+Unsupported nonempty notation, ambiguous notation and invalid/oversized repeats
+produce per-record review reasons and block an official score, rather than
+silently becoming Agent false positives. Missing sequence remains missing data
+under a rule task. Repeat expansion is capped at 20,000 residues in total.
+
+The Judge sees the fixed acceptance criteria and **every field of each template**.
+It classifies targets and candidates, with literal quotes from referenced
+templates. It does not return numeric scores. The program computes TP/FP/FN and
+deduplicates extra **backbones**, independent of the Judge's group count.
+Mixed identities or conflicting classifications become `NEEDS_REVIEW`.
+An extra group containing several records without resolved sequence identities
+also requires review: merging unnamed entities cannot establish their FP count.
+Several candidate groups may support the same core target; the target itself is
+still judged and counted once. Example names in GT are not an exhaustive list,
+but auxiliary candidates must establish an allowed complete object identity;
+arbitrary sequence fragments are not made neutral by resemblance.
+Extra JSON fields, fabricated quotes, duplicate keys/IDs and coverage failures
+are rejected. Truncated, filtered or otherwise incomplete responses cannot score,
+even if they contain a syntactically valid JSON prefix; reasoning without a final
+answer is not a verdict. Responses are saved before validation and never repaired.
+
+SDK/HTTP Judge defaults retain DeepSeek, temperature 0, disabled thinking,
+3,000 output tokens and a 120-second timeout. The Web page explicitly selects
+thinking enabled/high and 8,192 tokens by default, for both Eval and Infer+Eval.
+Use `EvalSpec.thinking` and `reasoning_effort` to select it programmatically;
+combined runs freeze this separately in `AgentSpec.eval_spec`. Thinking requests
+omit temperature because the provider ignores it in that mode. Thinking mode,
+effort and output budget are part of cache identity and comparison checks.
+Local credentials follow MKB's `LLM_API_KEY`/`LLM_API_BASE`
+settings (with the existing OpenAI-compatible fallback). Cache keys include the
+exact payload, prompt, model and generation settings. Only validated decisions
+are reusable. Re-evaluation/export never silently initiates inference. Exporting
+never calls any model. Disable cache explicitly to request a new Judge decision.
+
+Displayed metrics:
+
+- Micro P = TP / (TP + FP), R = TP / (TP + FN), F1 = 2TP / (2TP + FP + FN).
+- Core-full-hit rate: all GT units found; extra predictions do not affect it.
+- Paper exact accuracy: all GT units found and zero extra predictions.
+- GT-unit-weighted mean paper F1 is also retained in the summary.
+- Inference failures, NOT_RELEVANT results and evaluation failures are counted
+  separately. Inference failures contribute missing GT units, keeping the full
+  denominator. Invalid/uncertain Judge decisions do not become official scores.
+
+Scores from incomplete or unresolved evaluation are explicitly provisional.
+`official` describes complete automated scoring, not independent scientific
+certification. Literal evidence validation does not establish semantic truth.
+Comparisons require identical dataset versions, scorer hashes and Judge prompts.
+JSON exports preserve the complete payload; Excel includes metrics, case scores,
+raw template records, provenance and raw Judge responses. Cells exceeding Excel's
+length limit are explicitly truncated with a pointer to the full JSON export.
+
+## CLI / SDK / HTTP
+
+```bash
+mkb bench list
+mkb bench create "My benchmark"
+mkb bench draft BENCHMARK-ID --input manifest.json
+mkb bench validate VERSION-ID
+mkb bench publish VERSION-ID
+mkb bench import-results VERSION-ID --input results.json
+mkb bench eval BUNDLE-ID
+mkb bench infer VERSION-ID --space-id SPACE-ID --model openai/MODEL
+mkb bench infer VERSION-ID --space-id SPACE-ID --model openai/MODEL --evaluate-after
+mkb bench retry INFER-RUN-ID
+mkb bench export EVAL-RUN-ID --output new-report.xlsx
+```
+
+The CLI waits synchronously; the Web UI uses durable JobActions and status polling.
+The Web page retains the selected inference/evaluation and active tab in its URL
+(`infer_run_id`, `eval_run_id`, `bench_tab`) so a reload restores the same run.
+Result selectors, case details and snapshots label initial and final stages
+explicitly; refreshing only reads persisted progress and never starts another run.
+The inference list highlights the selected run. A separate, labeled detail
+section binds its cost card, frozen configuration and paper list to the full run
+ID and Space version. The paper list includes unstarted cases; selecting a paper
+shows only that run's stage snapshots, with earlier attempts available separately.
+Switching runs resets the paper/attempt selection and cost component so another
+run's results or costs are not displayed under the new header. The former pinned
+baseline banner and its navigation shortcuts were removed; historical baselines
+and human evaluations remain available in the ordinary selectors. Presentation
+metadata still provides default selection and validated cross-version links.
+HTTP routes are under `/api/benchmarks`, `/api/bench-versions`,
+`/api/bench-infer-runs`, `/api/bench-bundles`, and `/api/bench-eval-runs`.
+Publishing requires publish permission; inference/evaluation/retry require job-start
+permission. Startup adds seven `bench*` tables using `checkfirst`; it does not
+drop/replace original scientific tables.
+
+## Validation and private datasets
+
+Unit/API tests run offline. Set `MKB_BENCH_TEST_DATABASE_URL` to a dedicated
+PostgreSQL database with pgvector for integration tests; each test uses and removes
+its own random schema. Never point tests at an irreplaceable database.
+
+The real paper dataset, GT, historical predictions, raw responses and import
+scripts stay outside this checkout under the user's private research directory.
+The repository contains synthetic fixtures only. Historical mixed-version results
+must be labeled as such; they are not a fresh, uniformly rerun baseline or an
+independent generalization estimate.
+
+## Reversible display curation
+
+List endpoints accept `include_archived=true`; otherwise archived metadata is omitted. `POST /api/bench-records/{kind}/{id}/archive` accepts `{"archived": true, "reason": "..."}` or `{"archived": false}`. Scientific states, frozen manifests, prediction objects, scores, and evidence are preserved. Archiving an active run or a parent with active child work is refused. Direct read/export remains available. Archived version numbers are never reused.
+
+`Benchmarks.configure_presentation(version_id, specification)` links a published scoring version to one full inference plus initial/final/human evaluations for default display. It validates identical frozen documents, complete official coverage, correct stages, and equality of all initial/final template snapshots with the selected bundles. It stores presentation metadata outside the frozen manifest and retains original version ownership. This supports rescoring unchanged predictions with an adjudicated GT without pretending that a different extraction was run.
+
+For this private research checkout, the canonical data/delivery index is `../research/MKB_Bench/README_正式入口.md`. Private delivery snapshots are outside the repository.
+
+## Where changes belong
+
+| Purpose | Maintained location |
+| --- | --- |
+| Public contracts, runs, snapshots, exports | `src/mkb/benchmarks/{models,service,inference,reports}.py` |
+| Mineral sequence scoring and Judge | `src/mkb/benchmarks/{scoring,judge}.py` |
+| Public extraction configurations | `examples/spaces/` |
+| HTTP and CLI entry points | `src/mkb/web/routers/benchmarks.py`, `src/mkb/benchmarks/cli.py` |
+| Page, components and API | `frontend/src/pages/BenchPage.tsx`, `frontend/src/components/Bench*.tsx`, `frontend/src/api/benchmarks.ts` |
+| Reproducible synthetic checks | `tests/test_benchmark*.py` |
+| Bench usage and design | This document |
+
+Keep datasets, ground truth, credentials, database snapshots, traces, model
+outputs and local-only tools outside Git. Use a temporary directory for
+one-off verification. Promote reusable verification into tests. Commit a
+reviewable change with its tests and docs, push only to an authorized feature
+branch, and compare remote and local commit IDs. Do not force-push or merge
+without approval. Report any test skips and unpushed commits.

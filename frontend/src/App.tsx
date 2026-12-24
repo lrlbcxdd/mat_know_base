@@ -12,6 +12,8 @@ const SkillsPage = lazy(() => import('./pages/SkillsPage'))
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const TracesPage = lazy(() => import('./pages/TracesPage'))
+const BenchPage = lazy(() => import('./pages/BenchPage'))
+const CostsPage = lazy(() => import('./pages/CostsPage'))
 
 function App() {
   const page = useUiStore(s => s.page)
@@ -28,6 +30,8 @@ function App() {
       case 'feedback':    return <FeedbackPage />
       case 'settings':    return <SettingsPage />
       case 'traces':      return <TracesPage />
+      case 'bench':       return <BenchPage />
+      case 'costs':       return <CostsPage />
       default:            return <AssistantPage />
     }
   }

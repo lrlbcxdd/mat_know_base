@@ -154,6 +154,10 @@ def _upload_ingest_kwargs(**kwargs) -> dict[str, Any]:
 
 
 JOB_ACTIONS: dict[str, JobAction] = {
+    "bench_infer": JobAction("bench_infer", "bench_infer", "Bench inference", "bench_infer",
+        project_arg=None, validate=_require_keys("run_id")),
+    "bench_eval": JobAction("bench_eval", "bench_eval", "Bench evaluation", "bench_eval",
+        project_arg=None, validate=_require_keys("run_id")),
     "assistant_chat": JobAction(
         "assistant_chat",
         "orchestrator_chat",

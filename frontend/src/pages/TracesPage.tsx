@@ -11,7 +11,7 @@ type Trace = {
   events?: Record<string, unknown>[]
 }
 type List = { items: Trace[]; total: number; job_history_limit: number | null }
-type Group = { project_id: string; project_name: string; trace_count: number; latest_at?: string; project_match?: boolean }
+type Group = { project_id: string; project_name: string; trace_count: number; latest_at?: string; project_match?: boolean; removed_project?: boolean }
 type Groups = { items: Group[]; total: number; trace_total: number }
 type Node = { id: string; kind: string; name: string; input?: unknown; output?: unknown; raw: unknown[]; callId?: string; time?: string }
 type Json = Record<string, any> // ADK payloads contain provider-specific fields.
@@ -70,6 +70,7 @@ export default function TracesPage({ projectId, embedded = false }: { projectId?
   const [filter, setFilter] = useState('')
   const [offset, setOffset] = useState(0)
   const [groupOffset, setGroupOffset] = useState(0)
+  const [includeRemoved, setIncludeRemoved] = useState(false)
   const [groups, setGroups] = useState<Groups>({ items: [], total: 0, trace_total: 0 })
   const [activeGroup, setActiveGroup] = useState<Group | null>(() => {
     const id = !embedded ? new URLSearchParams(location.search).get('project_id') : null
@@ -92,17 +93,17 @@ export default function TracesPage({ projectId, embedded = false }: { projectId?
     if (embedded) return
     const controller = new AbortController()
     setGroupError('')
-    client.get<Groups>('/trace-projects', { params: { q: filter, limit: 100, offset: groupOffset }, signal: controller.signal })
+    client.get<Groups>('/trace-projects', { params: { q: filter, limit: 100, offset: groupOffset, include_removed: includeRemoved }, signal: controller.signal })
       .then(response => setGroups(response.data))
       .catch(error => { if (!controller.signal.aborted) setGroupError(String(error.response?.data?.detail || error.message)) })
     return () => controller.abort()
-  }, [embedded, filter, groupOffset, refresh])
+  }, [embedded, filter, groupOffset, refresh, includeRemoved])
 
   useEffect(() => {
     if (!activeGroup || activeGroup.project_name !== '载入文章…') return
     const controller = new AbortController()
     const target = activeGroup.project_id
-    client.get<Groups>('/trace-projects', { params: { q: target, limit: 100 }, signal: controller.signal })
+    client.get<Groups>('/trace-projects', { params: { q: target, limit: 100, include_removed: true }, signal: controller.signal })
       .then(response => setActiveGroup(current => current?.project_id === target
         ? response.data.items.find(group => group.project_id === target) || { ...current, project_name: target === unassigned ? '未关联 Project 的运行' : target }
         : current))
@@ -200,6 +201,13 @@ export default function TracesPage({ projectId, embedded = false }: { projectId?
       <button className={button} onClick={() => setRefresh(value => value + 1)}>刷新</button>
     </div>
     <p className="text-xs text-slate-400">{embedded ? '查看本篇文章的导入、正文处理、初提和后处理记录。' : '按 Project 展开各篇文章的运行记录。'} Agent 过程片段可能不完整；执行日志不等同于 ReAct。</p>
+    {!embedded && <label className="text-xs text-slate-400"><input type="checkbox" checked={includeRemoved} onChange={event => {
+      setIncludeRemoved(event.target.checked); setGroupOffset(0)
+      if (!event.target.checked && activeGroup?.removed_project) {
+        setActiveGroup(null); setId(''); setTrace(null)
+        const url = new URL(location.href); url.searchParams.delete('project_id'); url.searchParams.delete('trace_id'); history.replaceState(null, '', url)
+      }
+    }} /> 显示已移除 Project 的历史记录</label>}
     <div className="flex flex-1 min-h-0 border border-slate-700 rounded overflow-hidden">
       <aside aria-label={embedded ? '文章运行列表' : '按 Project 分组的运行列表'} className={`${embedded ? 'w-72' : 'w-80'} shrink-0 overflow-y-auto border-r border-slate-700 bg-slate-800/40`}>
         {embedded ? <><div className="p-3 text-xs text-slate-400">{list.total} 条记录 · 本篇文章的关联记录</div>{runList}</> : <>

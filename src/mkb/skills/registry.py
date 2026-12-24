@@ -253,6 +253,12 @@ def delete_skill(skill_id: str | uuid.UUID) -> dict:
 def skill_instruction_block(skill_ids: list[str] | None) -> str:
     if not skill_ids:
         return ""
+    from mkb.execution_context import current_execution
+    execution = current_execution()
+    if execution is not None:
+        return "\n\nAttached user skills:\n\n" + "\n\n---\n\n".join(
+            execution["skills"][str(identifier)]["instruction"] for identifier in skill_ids
+        )
     blocks: list[str] = []
     with SyncSessionLocal() as session:
         for raw_id in skill_ids:

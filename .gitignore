@@ -21,6 +21,7 @@ build/
 
 # Environment
 .env
+.env.acquisition
 
 # Data
 data/
@@ -31,6 +32,7 @@ docker_volumes/
 
 # Frontend
 node_modules/
+.vite/
 
 # OS
 .DS_Store
@@ -44,3 +46,7 @@ data/runtime_settings.json
 
 # Logs
 logs/
+
+# Workstation-only authenticated-browser extension (never publish)
+.internal/
+.env.browser

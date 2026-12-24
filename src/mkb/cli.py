@@ -690,6 +690,8 @@ def main():
     application_config = MKBConfig.from_environment()
     parser = argparse.ArgumentParser(prog="mkb", description="Materials Knowledge Base")
     sub = parser.add_subparsers(dest="command")
+    from mkb.benchmarks.cli import arguments as bench_arguments
+    bench_arguments(sub)
 
     # ingest
     p = sub.add_parser("ingest", help="Ingest a single project directory")
@@ -1013,7 +1015,11 @@ def main():
         "api": cmd_api,
     }
 
-    if args.command == "space":
+    if args.command == "bench":
+        from mkb.benchmarks.cli import execute as execute_bench
+        with _knowledge_base() as client:
+            execute_bench(client, args)
+    elif args.command == "space":
         if not args.space_command:
             space_parser.print_help()
             sys.exit(1)

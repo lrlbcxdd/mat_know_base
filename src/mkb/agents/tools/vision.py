@@ -286,12 +286,22 @@ def read_image_with_vision(
     except ImportError:
         return {"error": "litellm is not installed."}
 
-    ensure_llm_env()
-
-    model_id = (model or "").strip() or settings.vision_model or settings.extraction_model
+    from mkb.execution_context import current_execution
+    execution = current_execution()
+    overrides = {}
+    if execution is None:
+        ensure_llm_env()
+        model_id = (model or "").strip() or settings.vision_model or settings.extraction_model
+    else:
+        model_id = execution["vision_model"]
+        overrides = {"api_key": settings.llm_api_key or settings.openai_api_key,
+                     "api_base": settings.llm_api_base or settings.openai_api_base,
+                     "timeout": execution["timeout_seconds"]}
     mime = _mime_for_ext(image["relpath"])
     data_uri = f"data:{mime};base64,{base64.b64encode(image['bytes']).decode('ascii')}"
 
+    from mkb import costs
+    cost_id = costs.begin(model_id, "vision", metadata={**costs.context(), "project_ids": [str(pid)]})
     try:
         completion = litellm.completion(
             model=model_id,
@@ -305,9 +315,13 @@ def read_image_with_vision(
                 }
             ],
             temperature=0,
+            **overrides,
         )
+        costs.usage(cost_id, completion.get("usage"), provider_id=completion.get("id"))
         answer = completion["choices"][0]["message"]["content"]
+        costs.finish(cost_id)
     except Exception as exc:
+        costs.finish(cost_id, "FAILED")
         logger.warning("read_image_with_vision failed (model=%s): %s", model_id, exc)
         return {
             "error": (

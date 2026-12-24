@@ -324,7 +324,7 @@ def get_space(space_id_or_name: str) -> dict | None:
 def list_spaces() -> list[dict]:
     """List all spaces."""
     with SyncSessionLocal() as session:
-        spaces = session.query(Space).order_by(Space.name).all()
+        spaces = session.query(Space).filter(~Space.name.startswith("__bench__", autoescape=True)).order_by(Space.name).all()
         return [_space_to_dict(s) for s in spaces]
 
 

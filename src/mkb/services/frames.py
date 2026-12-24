@@ -75,7 +75,8 @@ def list_frames(status: str | None = None, *, database: Database) -> list[dict]:
     from mkb.db.models import FrameStatus, KnowledgeFrame
 
     with database.session() as session:
-        q = session.query(KnowledgeFrame).order_by(KnowledgeFrame.created_at.desc())
+        from mkb.benchmarks.visibility import production_project_ids
+        q = session.query(KnowledgeFrame).filter(KnowledgeFrame.project_id.in_(production_project_ids())).order_by(KnowledgeFrame.created_at.desc())
         if status:
             q = q.filter_by(status=FrameStatus(status))
         frames = q.all()

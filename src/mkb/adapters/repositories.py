@@ -23,6 +23,7 @@ from mkb.models import (
     WorkflowRecord,
 )
 from mkb.ports import Database
+from mkb.benchmarks.visibility import production_projects, production_project_ids
 
 
 class SQLAlchemyCollectionRepository:
@@ -57,6 +58,7 @@ class SQLAlchemyCollectionRepository:
 
         statement = (
             select(ResearchProject)
+            .where(production_projects())
             .order_by(ResearchProject.created_at.desc(), ResearchProject.project_id)
             .limit(limit)
             .offset(offset)
@@ -114,7 +116,7 @@ class SQLAlchemyCollectionGroupRepository:
         return int(
             session.scalar(
                 select(func.count()).select_from(ResearchProject).where(
-                    ResearchProject.group_id == group_id
+                    ResearchProject.group_id == group_id, production_projects()
                 )
             )
             or 0
@@ -148,6 +150,7 @@ class SQLAlchemyCollectionGroupRepository:
             select(func.count())
             .select_from(ResearchProject)
             .where(ResearchProject.group_id == ProjectGroup.group_id)
+            .where(production_projects())
             .correlate(ProjectGroup)
             .scalar_subquery()
         )
@@ -277,6 +280,8 @@ class SQLAlchemyFeedbackRepository:
         from mkb.db.models import Feedback as FeedbackRow, FeedbackStatus
 
         statement = select(FeedbackRow)
+        if collection_id is None:
+            statement = statement.where(FeedbackRow.target_project_id.in_(production_project_ids()))
         if collection_id is not None:
             statement = statement.where(
                 FeedbackRow.target_project_id == collection_id
@@ -651,6 +656,8 @@ class SQLAlchemyRecordRepository:
         from mkb.db.models import KnowledgeFrame
 
         statement = select(KnowledgeFrame)
+        if collection_id is None:
+            statement = statement.where(KnowledgeFrame.project_id.in_(production_project_ids()))
         if collection_id is not None:
             statement = statement.where(
                 KnowledgeFrame.project_id == uuid.UUID(str(collection_id))
@@ -770,7 +777,7 @@ class SQLAlchemyExtractionSchemaRepository:
     def list(self, *, limit: int = 100, offset: int = 0) -> list[ExtractionSchema]:
         from mkb.db.models import Space
 
-        statement = select(Space).order_by(Space.name, Space.space_id).limit(limit).offset(
+        statement = select(Space).where(~Space.name.startswith("__bench__", autoescape=True)).order_by(Space.name, Space.space_id).limit(limit).offset(
             offset
         )
         with self._database.session() as session:
@@ -888,6 +895,8 @@ class SQLAlchemyProjectionRepository:
         statement = select(ProjectionRow, KnowledgeFrame.project_id).join(
             KnowledgeFrame, KnowledgeFrame.frame_id == ProjectionRow.frame_id
         )
+        if schema_id is None and record_id is None and collection_id is None:
+            statement = statement.where(KnowledgeFrame.project_id.in_(production_project_ids()))
         if schema_id is not None:
             statement = statement.where(
                 ProjectionRow.space_id == uuid.UUID(str(schema_id))

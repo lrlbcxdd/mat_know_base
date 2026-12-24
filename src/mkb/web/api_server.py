@@ -108,6 +108,8 @@ async def _lifespan(_app: FastAPI):
         logger.warning("UNSAFE LOCAL OVERRIDE: %s", warning)
     knowledge_base = get_knowledge_base()
     knowledge_base.initialize_knowledge()
+    knowledge_base.benchmarks.initialize()
+    knowledge_base.benchmarks.recover_interrupted()
     interrupted = knowledge_base.jobs.recover_interrupted()
     if interrupted:
         logger.warning("Marked %d background job(s) interrupted after restart", interrupted)
@@ -135,6 +137,7 @@ app.add_middleware(
 )
 
 from mkb.web.routers import (  # noqa: E402
+    benchmarks,
     api_v1,
     assistant,
     feedback,
@@ -143,6 +146,7 @@ from mkb.web.routers import (  # noqa: E402
     health,
     jobs as jobs_router,
     traces,
+    costs,
     projections,
     projects,
     post_processor_scripts,
@@ -152,6 +156,7 @@ from mkb.web.routers import (  # noqa: E402
 )
 
 for _r in (
+    benchmarks,
     health,
     api_v1,
     projects,
@@ -164,6 +169,7 @@ for _r in (
     graph,
     jobs_router,
     traces,
+    costs,
     assistant,
     settings_router,
 ):

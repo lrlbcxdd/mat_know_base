@@ -233,6 +233,9 @@ class KnowledgeBase:
             runtime_updater=runtime_settings_updater,
             startup_validator=startup_validator,
         )
+        from mkb.benchmarks import Benchmarks
+
+        self.benchmarks = Benchmarks(self)
         self.assistant = AssistantService(self)
         self.maintenance = MaintenanceService(
             self,
@@ -967,6 +970,10 @@ class KnowledgeBase:
     def service(self, name: str) -> Any:
         """Temporary escape hatch for compatibility operations not migrated yet."""
         self._ensure_open()
+        if name == "bench_infer":
+            return self.benchmarks.infer
+        if name == "bench_eval":
+            return self.benchmarks.evaluate
         if name == "project":
             return self.project
         if name == "review_projections":

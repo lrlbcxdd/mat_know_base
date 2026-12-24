@@ -61,7 +61,7 @@ class TraceRecorder:
             "project_ids": [], "has_agent_events": False,
         }
         inherited = {**current_trace_context(), **(context or {})}
-        for key in ("project_ids", "stage", "processor_id", "processor_name", "space_id", "job_id", "parent_trace_id"):
+        for key in ("project_ids", "stage", "processor_id", "processor_name", "space_id", "job_id", "parent_trace_id", "bench_run_id", "case_id", "attempt_no", "eval_run_id"):
             if key in inherited:
                 self.metadata[key] = inherited[key]
         self.metadata["project_ids"] = list(dict.fromkeys(str(p) for p in self.metadata["project_ids"] if p and str(p) != "__upload__"))

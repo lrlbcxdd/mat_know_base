@@ -214,6 +214,9 @@ def list_projections(
         )
         if not include_history:
             q = q.filter(Projection.superseded_by_id.is_(None))
+        if not (space_id or project_id or frame_id):
+            from mkb.benchmarks.visibility import production_project_ids
+            q = q.filter(KnowledgeFrame.project_id.in_(production_project_ids()))
         if space_id:
             q = q.filter(Projection.space_id == uuid.UUID(str(space_id)))
         if frame_id:

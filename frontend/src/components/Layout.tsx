@@ -14,6 +14,8 @@ const NAV_ITEMS: { page: Page; label: string; icon: string }[] = [
   { page: 'skills',      label: 'Skills',              icon: '🧠' },
   { page: 'feedback',    label: 'Feedback',            icon: '💬' },
   { page: 'traces',      label: 'Traces',              icon: '🔎' },
+  { page: 'bench',       label: 'Bench',               icon: '🧪' },
+  { page: 'costs',       label: '模型成本',             icon: '💰' },
   { page: 'settings',    label: 'Settings',            icon: '⚙️' },
 ]
 

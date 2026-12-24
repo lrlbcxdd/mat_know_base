@@ -9,6 +9,7 @@ from mkb.services._api_common import (
     uuid,
 )
 from mkb.ports import Database, ObjectStore
+from mkb.benchmarks.visibility import production_project_ids
 
 
 def _session_factory(database: Database | None):
@@ -76,6 +77,7 @@ def list_projects(limit: int = 50, *, database: Database | None = None) -> list[
     with _session_factory(database)() as session:
         projects = (
             session.query(ResearchProject)
+            .filter(ResearchProject.project_id.in_(production_project_ids()))
             .order_by(ResearchProject.created_at.desc())
             .limit(limit)
             .all()
@@ -188,6 +190,7 @@ def list_project_groups(*, database: Database | None = None) -> list[dict]:
         )
         counts = dict(
             session.query(ResearchProject.group_id, sa_func.count())
+            .filter(ResearchProject.project_id.in_(production_project_ids()))
             .filter(ResearchProject.group_id.isnot(None))
             .group_by(ResearchProject.group_id)
             .all()

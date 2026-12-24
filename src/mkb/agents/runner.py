@@ -63,6 +63,10 @@ class AgentRunner:
         self.trace_context = dict(trace_context or {})
         self.app_name = app_name
         self.max_llm_calls = max_llm_calls
+        from mkb.execution_context import current_execution
+        execution = current_execution()
+        if execution is not None:
+            self.max_llm_calls = execution["max_llm_calls"]
         self.session_service = InMemorySessionService()
         self.runner = Runner(
             agent=agent,
@@ -96,8 +100,10 @@ class AgentRunner:
         """
         if max_retries is None:
             from mkb.runtime_settings import get_setting
+            from mkb.execution_context import current_execution
 
-            max_retries = max(1, int(get_setting("agent_retry_count")))
+            execution = current_execution()
+            max_retries = max(1, int(execution["retry_count"] if execution else get_setting("agent_retry_count")))
 
         for attempt in range(1, max_retries + 1):
             result = await self._run_once(
@@ -156,6 +162,9 @@ class AgentRunner:
             context=getattr(self, "trace_context", None),
         )
         result = RunResult(trace_id=trace.trace_id)
+        from mkb import costs
+        cost_token = costs.activate({**trace.metadata, "trace_id": trace.trace_id})
+        trace.annotate(cost_recording="requests_v1")
         logger.info("Agent trace %s (session %s)", trace.trace_id, session_id)
         text_parts_seen: list[str] = []
 
@@ -259,6 +268,7 @@ class AgentRunner:
             trace.finish("CANCELLED" if type(exc).__name__ == "JobCancelled" else "INTERRUPTED", error=result.error)
             raise
         finally:
+            costs.deactivate(cost_token)
             if trace.metadata["status"] == "RUNNING":
                 trace.finish("COMPLETED" if result.success else "FAILED",
                              error=result.error, output=result.final_text)

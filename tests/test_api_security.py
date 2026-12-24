@@ -155,3 +155,29 @@ def test_permission_classifier_does_not_treat_all_project_posts_as_jobs():
     assert required_permission("OPTIONS", "/api/settings") is None
     assert is_job_start_path("/api/projects/one/project")
     assert not is_job_start_path("/api/projects")
+
+
+@pytest.mark.asyncio
+async def test_bench_polling_does_not_consume_job_creation_budget():
+    rate_limiter.clear()
+    app = _secured_app(rate_limit_job_start_per_minute=1)
+
+    @app.get("/api/bench-versions/one/infer-runs")
+    @app.get("/api/bench-versions/one/eval-runs")
+    async def list_runs():
+        return []
+
+    @app.post("/api/bench-versions/one/infer-runs")
+    async def create_run():
+        return {"ok": True}
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        for _ in range(3):
+            for kind in ("infer", "eval"):
+                response = await client.get(f"/api/bench-versions/one/{kind}-runs", headers=_auth(EDITOR_TOKEN))
+                assert response.status_code == 200
+        assert (await client.post("/api/bench-versions/one/infer-runs", headers=_auth(EDITOR_TOKEN))).status_code == 200
+        assert (await client.post("/api/bench-versions/one/infer-runs", headers=_auth(EDITOR_TOKEN))).status_code == 429
+        assert (await client.get("/api/bench-versions/one/infer-runs", headers=_auth(EDITOR_TOKEN))).status_code == 200
+        assert (await client.get("/api/bench-versions/one/eval-runs", headers=_auth(READER_TOKEN))).status_code == 200

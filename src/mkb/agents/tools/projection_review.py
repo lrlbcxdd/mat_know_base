@@ -22,7 +22,8 @@ from mkb.db.models import (
     Space,
 )
 from mkb.spaces.schema_utils import normalize_projection_data
-from mkb.services.normalization import set_patch_value as _set_patch_value
+from mkb.services.normalization import set_patch_value as _set_patch_value, sequence_normalization_error
+from mkb.trace_context import current_trace_context
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,10 @@ def _apply_projection_review_save(
     review_notes: str,
     now: datetime,
 ) -> dict:
+    if current_trace_context().get("processor_id") == "seq_norm":
+        error = sequence_normalization_error(winner.data or {}, data)
+        if error:
+            return {"error": error}
     space = session.query(Space).filter_by(space_id=winner.space_id).first()
     if not space:
         return {"error": f"Space {winner.space_id} not found."}

@@ -23,11 +23,21 @@ AA_FULL = {
     "PROLINE": "P", "SERINE": "S", "THREONINE": "T", "TRYPTOPHAN": "W",
     "TYROSINE": "Y", "VALINE": "V",
 }
-PTMS = {
-    "S": r"\[pS\]|\(pS\)|pSer|phosphoserine|pS",
-    "T": r"\[pT\]|\(pT\)|pThr|phosphothreonine|pT",
-    "Y": r"\[pY\]|\(pY\)|pTyr|phosphotyrosine|pY",
+# Uppercase P is a residue, including inside a formatted/modified sequence.
+# Only explicit names are case-insensitive; all-uppercase PSER/PTHR/PTYR
+# remain possible canonical residue strings rather than PTM names.
+PTM_NAMES = {
+    "S": r"(?!PSER)(?i:pSer)|(?i:phosphoserine)",
+    "T": r"(?!PTHR)(?i:pThr)|(?i:phosphothreonine)",
+    "Y": r"(?!PTYR)(?i:pTyr)|(?i:phosphotyrosine)",
 }
+# A suffix must not consume the start of the following named residue:
+# S[pSer] expands to SpSer, which is S + pSer, never Sp + "Ser".
+PTM_NAME_TAIL = r"(?i:Ser|Thr|Tyr|hosphoserine|hosphothreonine|hosphotyrosine)"
+PTM_CODES = {residue: rf"{residue}_p|{residue}p(?!{PTM_NAME_TAIL})|p{residue}" for residue in "STY"}
+PTMS = {residue: f"(?:{PTM_NAMES[residue]})|(?:{PTM_CODES[residue]})" for residue in "STY"}
+# Match complete names before short codes: pTyr must not split into pT + yr.
+PTM_PATTERN = "|".join(f"(?:{pattern})" for pattern in (*PTM_NAMES.values(), *PTM_CODES.values()))
 N_TERMINI = [("Ace-", "Acetylation"), ("Ac-", "Acetylation"), ("Acetyl-", "Acetylation"), ("NH2-", "Free amine")]
 C_TERMINI = [("-CONH2", "Amidation"), ("-NH2", "Amidation"), ("-Amide", "Amidation")]
 
@@ -106,19 +116,18 @@ def normalize_sequence(sequence: str) -> NormalizeResult:
             result.removed_groups.append({"type": "annotation", "text": match.group(1)})
             text = text[:match.start()] + text[match.end():]
     text = _expand_repeats(text, result)
-    ptm_pattern = "|".join(f"(?:{pattern})" for pattern in PTMS.values())
     pieces = []
-    for fragment in re.split(f"({ptm_pattern})", text, flags=re.I):
+    for fragment in re.split(f"({PTM_PATTERN})", text):
         if not fragment:
             continue
-        if re.fullmatch(ptm_pattern, fragment, flags=re.I):
+        if re.fullmatch(PTM_PATTERN, fragment):
             pieces.append(fragment)
         else:
             pieces.extend(re.findall(r"[A-Za-z0-9]+|[\[\]\(\)]", fragment))
     output = []
     for token in pieces:
         for residue, pattern in PTMS.items():
-            if re.fullmatch(pattern, token, flags=re.I):
+            if re.fullmatch(pattern, token):
                 output.append(residue)
                 result.modifications.append({"position": len(output), "residue": residue, "type": "phosphorylation", "original": token})
                 break
@@ -140,6 +149,32 @@ def normalize_sequence(sequence: str) -> NormalizeResult:
     elif result.removed_groups:
         result.success, result.confidence = False, 0.6
         result.warnings.append("Removed annotation text may contain sequence-relevant information; manual review required.")
+    # S[pSer] can annotate the preceding S or denote S followed by pSer.
+    # Detect this on the source, before repeat expansion removes the brackets.
+    for match in re.finditer(r"([STY])\s*(\[[^\[\]]+\]|\([^()]+\))", raw):
+        residue, annotation = match.groups()
+        if re.fullmatch(PTMS[residue], annotation[1:-1].strip()):
+            result.success, result.confidence = False, min(result.confidence, 0.5)
+            result.warnings.append(
+                f"Ambiguous modified residue {match.group(0)!r}: annotation of the "
+                "preceding residue or a separate residue; verify against the source."
+            )
+    # A bare bracketed P may be a phosphate annotation or a real proline.
+    # Do not erase that distinction by accepting the bracket-expanded string.
+    if re.search(r"[STY]\s*(?:\[[Pp]\]|\([Pp]\))", raw):
+        result.success, result.confidence = False, min(result.confidence, 0.5)
+        result.warnings.append(
+            "Ambiguous bracketed P after S/T/Y: phosphate annotation or a separate "
+            "proline residue; verify against the source."
+        )
+    # SpS can mean S-pS or Sp-S. Explicit S_p and named PTMs do not have
+    # this ambiguity, so those supported spellings can still be accepted.
+    if re.search(r"[STY]p[STY](?![a-z])", raw):
+        result.success, result.confidence = False, min(result.confidence, 0.5)
+        result.warnings.append(
+            "Ambiguous p between S/T/Y residues: prefix or suffix phosphorylation "
+            "site; verify against the source."
+        )
     return result
 
 
@@ -158,14 +193,31 @@ def main() -> None:
             if not isinstance(raw, str) or not raw.strip():
                 continue
             result = normalize_sequence(raw)
+            previous = row.get("normalized_sequence")
+            if (
+                result.success
+                and isinstance(previous, str)
+                and re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]+", previous)
+                and previous != result.normalized_sequence
+            ):
+                result.success, result.confidence = False, min(result.confidence, 0.5)
+                result.warnings.append(
+                    "Candidate backbone conflicts with the saved canonical backbone; "
+                    "verify against the source before replacing either value."
+                )
             report = asdict(result)
             base = f"{collection}[{index}]"
-            updates.append({"path": f"{base}.sequence_normalization", "value": report})
             if result.success:
+                updates.append({"path": f"{base}.sequence_normalization", "value": report})
                 updates.append({"path": f"{base}.normalized_sequence", "value": result.normalized_sequence})
             entry = {"path": base, "source_field": source_field, "original_sequence": raw, "result": report}
             reports.append(entry)
             if not result.success:
+                # Keep the saved backbone and its PTM metadata together. The
+                # fallback agent receives the candidate without committing it.
+                entry["previous_normalized_sequence"] = previous
+                entry["previous_sequence_normalization"] = row.get("sequence_normalization")
+                entry["write_deferred"] = True
                 failures.append(entry)
     patch = None
     if updates:
@@ -174,10 +226,19 @@ def main() -> None:
             "updates": updates,
             "review_notes": f"Sequence normalizer processed {len(reports)} sequence field(s); {len(failures)} require review.",
         }
+    context = {"kind": "sequence_normalization", "processed": reports, "failed": failures}
+    if failures:
+        context["review_instructions"] = (
+            "Failed records were NOT patched: the previous backbone and normalization "
+            "metadata are unchanged. Candidate results are diagnostics, not verified "
+            "sequences. Resolve ambiguities and backbone conflicts against the paper; "
+            "neither the previous value nor the candidate is automatically correct. "
+            "Save a resolved backbone and its full normalization metadata together."
+        )
     print(json.dumps({
         "run_agent": bool(failures),
         "patch": patch,
-        "context": {"kind": "sequence_normalization", "processed": reports, "failed": failures},
+        "context": context,
     }))
 
 

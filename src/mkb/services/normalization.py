@@ -102,3 +102,105 @@ def set_patch_value(data: Any, path: str, value: Any) -> None:
         current[last] = deepcopy(value)
     else:
         raise ValueError(f"Path {path!r} expected an object before {last!r}")
+
+
+def _attached_phosphate_error(row: dict, metadata: dict) -> str | None:
+    """Check a simple raw chain when PTM metadata explicitly resolves [P].
+
+    A bare [P] is NOT assigned a universal meaning. A matching declared site
+    AND an explicit original/source token must identify the phosphate marker.
+    Other notation/repeats are outside this narrow consistency check.
+    """
+    raw = row.get("sequence", row.get("amino_acid_sequence"))
+    if not isinstance(raw, str) or "[" not in raw:
+        return None
+    canonical = "ACDEFGHIKLMNPQRSTVWY"
+    if not re.fullmatch(rf"(?:[{canonical}]|\[[Pp]\])+", raw):
+        return None
+    sites = set()
+    for modification in metadata.get("modifications") or []:
+        if not isinstance(modification, dict):
+            continue
+        labels = " ".join(
+            str(modification.get(key) or "")
+            for key in ("type", "modification_type", "name", "modification", "one_letter")
+        )
+        if "phosph" not in labels.lower() and modification.get("one_letter") not in ("pS", "pT", "pY"):
+            continue
+        residue = modification.get("residue") or modification.get("parent_residue")
+        position = modification.get("position")
+        source_tokens = {
+            str(modification.get(key) or "").strip()
+            for key in ("source_token", "original", "original_token", "original_source_token")
+        }
+        tokens = {
+            "[P]", "[p]", f"{residue}[P]", f"{residue}[p]",
+            f"{residue}<sup>P</sup>", f"{residue}<sup>p</sup>",
+            f"{residue}^P", f"{residue}^p",
+        }
+        if residue in ("S", "T", "Y") and str(position).isdigit() and source_tokens & tokens:
+            sites.add((int(position), residue))
+    output, resolved = [], False
+    for token in re.findall(rf"[{canonical}]|\[[Pp]\]", raw):
+        if token.startswith("["):
+            if output and (len(output), output[-1]) in sites:
+                resolved = True
+                continue
+            output.append("P")
+        else:
+            output.append(token)
+    if resolved and row.get("normalized_sequence") != "".join(output):
+        return (
+            "Declared phosphorylation resolves the attached [P] as a modification, "
+            "not an extra residue, but normalized_sequence disagrees with that "
+            f"source-derived backbone ({len(output)} residues). Recheck the saved "
+            "string, retaining all real residues and the declared modification sites. "
+            "No changes were saved."
+        )
+    return None
+
+
+def sequence_normalization_error(before: Any, after: Any) -> str | None:
+    """Reject explicit partial-success contradictions in changed seq_norm rows.
+
+    This checks declared residue loss, not biological completeness inferred from
+    arbitrary notation. Terminal groups/annotations are not amino-acid residues.
+    Unchanged historical rows and failure diagnostics are left alone.
+    """
+    if not isinstance(after, dict):
+        return None
+    before = before if isinstance(before, dict) else {}
+    for collection in ("templates", "functional_modules"):
+        old_rows = before.get(collection) or []
+        for index, row in enumerate(after.get(collection) or []):
+            if not isinstance(row, dict):
+                continue
+            previous = (
+                old_rows[index]
+                if index < len(old_rows) and isinstance(old_rows[index], dict) else {}
+            )
+            keys = ("normalized_sequence", "sequence_normalization")
+            if all(previous.get(key) == row.get(key) for key in keys):
+                continue
+            metadata = row.get("sequence_normalization")
+            if not isinstance(metadata, dict) or metadata.get("success") is not True:
+                continue
+            excluded = metadata.get("removed_noncanonical_residues")
+            for modification in metadata.get("modifications") or []:
+                if not isinstance(modification, dict):
+                    continue
+                kind = str(modification.get("type") or "").lower()
+                if modification.get("in_backbone") is False and ("residue" in kind or "amino" in kind):
+                    excluded = True
+            if excluded:
+                return (
+                    f"{collection}[{index}]: seq_norm success=true cannot omit amino-acid "
+                    "residues from the parent backbone. Preserve each position using an "
+                    "established parent-residue mapping and record the modification. "
+                    "If a parent identity is unresolved, leave normalized_sequence empty "
+                    "and report success=false. No changes were saved."
+                )
+            phosphate_error = _attached_phosphate_error(row, metadata)
+            if phosphate_error:
+                return f"{collection}[{index}]: {phosphate_error}"
+    return None

@@ -77,6 +77,8 @@ def required_permission(method: str, path: str) -> Permission | None:
         return None
     if path.startswith("/api/settings"):
         return Permission.SETTINGS
+    if method == "POST" and path.startswith("/api/bench") and path.endswith("/publish"):
+        return Permission.PUBLISH
     if (
         method == "POST"
         and path.startswith("/api/v1/drafts/")
@@ -95,6 +97,8 @@ def required_permission(method: str, path: str) -> Permission | None:
 
 
 def is_job_start_path(path: str) -> bool:
+    if path.startswith("/api/bench") and (path.endswith("/infer-runs") or path.endswith("/eval-runs") or path.endswith("/retry")):
+        return True
     if path in EXACT_JOB_PATHS:
         return True
     if path.startswith("/api/workflow-maintenance/") and path.endswith("/run"):
@@ -190,7 +194,10 @@ class ApiSecurityMiddleware(BaseHTTPMiddleware):
             )
         request.state.principal = principal
 
-        category = rate_limit_category(request.url.path)
+        # Collection GETs share URLs with job-creation POSTs. Polling progress
+        # must not consume the paid-job creation budget or prevent a later retry.
+        category = (rate_limit_category(request.url.path)
+                    if request.method not in {"GET", "HEAD", "OPTIONS"} else None)
         if category:
             limit = {
                 "upload": self.settings.rate_limit_upload_per_minute,
