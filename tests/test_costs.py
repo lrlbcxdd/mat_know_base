@@ -107,3 +107,28 @@ def test_read_only_http_summary(monkeypatch):
     client = TestClient(app)
     assert client.get("/api/costs").json()["summary"]["requests"] == 1
     assert client.get("/api/costs?project_id=bad").status_code == 422
+
+
+def test_historical_backfill_is_idempotent_and_skips_native_and_cached(tmp_path):
+    from scripts.backfill_llm_costs import import_audit, import_traces
+
+    response = {"id": "synthetic-receipt", "model": MODEL, "choices": [{}],
+                "usage": {"prompt_tokens": 13, "completion_tokens": 4, "total_tokens": 17}}
+    for name in ("old", "native", "cached"):
+        path = tmp_path / name
+        path.mkdir()
+        meta = {"source": "judge", "private": "must not persist"}
+        if name == "native":
+            meta["cost_recording"] = "requests_v1"
+        (path / "metadata.json").write_text(json.dumps(meta))
+        (path / "events.jsonl").write_text(json.dumps({
+            "stage": "judge_response", "cached": name == "cached", "payload": response,
+        }))
+    (tmp_path / "example_raw.json").write_text(json.dumps(response))
+    for _ in range(2):
+        assert import_traces(tmp_path)["skipped_traces"] == 2
+        assert import_audit(tmp_path) == 1
+    report = costs.report()
+    assert report["summary"]["requests"] == 1
+    assert report["summary"]["input_tokens"] == 13
+    assert "must not persist" not in json.dumps(report)
