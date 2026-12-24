@@ -6,9 +6,10 @@ from pathlib import Path
 def arguments(subparsers):
     parser = subparsers.add_parser("bench", help="Versioned benchmarks: infer, eval and export independently")
     parser.add_argument("operation", choices=["list", "create", "versions", "draft", "validate", "publish",
-        "import-results", "infer", "eval", "retry", "infer-run", "eval-run", "export", "freeze-project"])
+        "draft-ionics", "import-results", "infer", "eval", "retry", "infer-run", "eval-run", "export", "freeze-project"])
     parser.add_argument("identifier", nargs="?")
     parser.add_argument("--input", help="Manifest or result-bundle JSON")
+    parser.add_argument("--with-documents", action="store_true", help="Prepare verified PDFs locally for draft-ionics")
     parser.add_argument("--output", help="New export file; existing files are never overwritten")
     parser.add_argument("--space-id")
     parser.add_argument("--model", default="openai/DeepSeek-V4.1-Flash-1017")
@@ -30,6 +31,13 @@ def execute(client, args):
     if op == "list": result = service.list()
     elif op == "create": result = service.create(identifier)
     elif op == "versions": result = service.versions(identifier)
+    elif op == "draft-ionics":
+        from .ionics.dataset import load_release
+        if not args.input:
+            raise ValueError("A frozen release lockfile is required")
+        manifest = load_release(args.input, service if args.with_documents else None)
+        version = service.create_version(identifier, manifest)
+        result = {"version_id": version["id"], **service.validate_version(version["id"])}
     elif op == "draft": result = service.create_version(identifier, read())
     elif op == "validate": result = service.validate_version(identifier)
     elif op == "publish": result = service.publish(identifier)

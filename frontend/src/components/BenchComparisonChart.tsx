@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-type RateKey = 'precision' | 'recall' | 'f1' | 'full_hit_rate' | 'exact_accuracy'
+type RateKey = 'macro_f1' | 'precision' | 'recall' | 'f1' | 'full_hit_rate' | 'exact_accuracy'
 type Summary = Partial<Record<RateKey, number>> & { official?: boolean }
 
 interface Series {
@@ -14,7 +14,7 @@ interface Props {
   reference: Series
 }
 
-const metrics: { key: RateKey; label: string }[] = [
+const baseMetrics: { key: RateKey; label: string }[] = [
   { key: 'precision', label: 'Precision（P）' },
   { key: 'recall', label: 'Recall（R）' },
   { key: 'f1', label: 'F1' },
@@ -34,6 +34,9 @@ export default function BenchComparisonChart({ current, reference }: Props) {
     { ...current, name: '当前结果', color: '#2dd4bf' },
     { ...reference, name: '所选对照', color: '#818cf8' },
   ]
+  const metrics = current.summary?.macro_f1 != null
+    ? [{key:'macro_f1' as const,label:'Macro-F1'}, ...baseMetrics.map(m => m.key === 'f1' ? {...m,label:'Micro-F1'} : m)]
+    : baseMetrics
   const provisional = series.some(s => s.summary?.official !== true)
   const hasMissing = series.some(s => metrics.some(m => validRate(s.summary?.[m.key]) === null))
   const description = '纵轴统一为0%到100%，数值越高越好。' + series.map(s =>
@@ -55,7 +58,7 @@ export default function BenchComparisonChart({ current, reference }: Props) {
     {provisional && <p className="mt-3 text-sm text-amber-300">含暂定结果：请结合评测覆盖率及待复核题目查看，暂不作为正式性能结论。</p>}
     <div className="mt-2 overflow-x-auto" role="region" aria-label="性能对比图，窄屏可横向滚动" tabIndex={0}>
       <svg viewBox="0 0 800 320" className="block w-full min-w-[660px]" role="img" aria-labelledby={`${id}-title ${id}-description`}>
-        <title id={`${id}-title`}>当前结果与所选对照的五项性能指标</title>
+        <title id={`${id}-title`}>当前结果与所选对照的性能指标</title>
         <desc id={`${id}-description`}>{description}</desc>
         <text x="48" y="23" textAnchor="end" fill="#94a3b8" fontSize="12">%</text>
         {[0, 20, 40, 60, 80, 100].map(tick => {
@@ -66,7 +69,7 @@ export default function BenchComparisonChart({ current, reference }: Props) {
           </g>
         })}
         {metrics.map((metric, index) => {
-          const center = 130 + index * 144
+          const center = 60 + (index + 0.5) * 720 / metrics.length
           return <g key={metric.key}>
             {series.map((s, seriesIndex) => {
               const value = validRate(s.summary?.[metric.key])

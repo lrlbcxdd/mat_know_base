@@ -64,7 +64,7 @@ function RunDetail({ run, definitions, busy, readOnly, onCancel, onRetry }: {
         </div>
         {attempt.error && <p className="text-sm text-red-300">{attempt.error}</p>}
         {!attempt.snapshots?.length && <p className="text-sm text-slate-400">尚未保存阶段结果。</p>}
-        {attempt.snapshots?.map((s: any, i: number) => <Raw key={`${attempt.id}:${s.stage}:${i}`} title={`${stageName(s.stage)} · ${s.data.templates.length} 条 templates`} value={s.data} />)}
+        {attempt.snapshots?.map((s: any, i: number) => <Raw key={`${attempt.id}:${s.stage}:${i}`} title={`${stageName(s.stage)} · ${(s.data.measurements ?? s.data.templates).length} 条 ${s.data.measurements ? "measurements" : "templates"}`} value={s.data} />)}
       </> : <p className="text-sm text-slate-400">此运行中该篇尚无尝试记录；不会用其他运行的结果补入。</p>}
     </section>
   </section>

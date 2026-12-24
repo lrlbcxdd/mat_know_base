@@ -16,7 +16,11 @@ from .repository import Repository
 
 
 def view(row):
-    return {**copy.deepcopy(row["payload"]), "id": row["id"], "state": row["state"],
+    payload = copy.deepcopy(row["payload"])
+    manifest = payload.get("manifest")
+    if manifest and ionics.table(manifest) == "measurements":
+        payload["unit_counts"] = {case["case_id"]: len(ionic_scoring.units(case)) for case in manifest["cases"]}
+    return {**payload, "id": row["id"], "state": row["state"],
             "revision": row["revision"], "created_at": row["created_at"], "updated_at": row["updated_at"]}
 
 

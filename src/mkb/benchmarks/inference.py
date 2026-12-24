@@ -129,6 +129,9 @@ def create_workspace(service, run_id, case, attempt_no, snapshot):
             artifact_checksums = {}
             for resource in resources:
                 rel = str(safe_path(resource["name"]))
+                if (case["method"] == "ionic_conductivity_v1" and rel.startswith("pages/")
+                        and not rel.startswith(f"pages/{name}/")):
+                    continue
                 resource_key = f"{prefix}/{rel}"
                 resource_data = service.repo.read(resource["object"])
                 service.owner.object_store.put_bytes("benchmarks", resource_key, resource_data)

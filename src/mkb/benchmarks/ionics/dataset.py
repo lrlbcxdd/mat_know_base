@@ -9,7 +9,7 @@ from ..models import Manifest
 from . import METHOD
 
 
-def load_release(lockfile):
+def load_release(lockfile, service=None):
     """Verify relative paths and hashes before reading any labels."""
     lockfile = Path(lockfile).resolve()
     root = lockfile.parent
@@ -61,11 +61,35 @@ def load_release(lockfile):
     if (index or noncore or len(cases) != meta["papers"]
             or sum(len(c["targets"]) for c in cases) != meta["core_rows"]):
         raise ValueError("Incomplete GT")
-    return Manifest(cases=cases, description=f"{lock['version']} · {lock['gt_manifest_sha256']}",
+    manifest = Manifest(cases=cases, description=f"{lock['version']} · {lock['gt_manifest_sha256']}",
                     evaluation_only=True).model_dump()
 
 
-def attach_documents(service, manifest, prepared):
+    if service is None:
+        return manifest
+    # Only PDFs declared in the release can become inference inputs.
+    evidence = json.loads(path("裁决与坐标.json").read_text(encoding="utf8"))["sources"]
+    inputs = defaultdict(list)
+    for case in cases:
+        pid = case["case_id"]
+        for source in evidence[pid]:
+            if source["role"] not in ("article", "SI"):
+                continue
+            key = str(Path("pilot30") / source["path"])
+            if meta["sources_sha256"][key] != source["sha256"] or Path(key).suffix.lower() != ".pdf":
+                raise ValueError(f"Source mismatch: {pid}")
+            inputs[pid].append((checked(key, source["sha256"]), source))
+    prepared = {}
+    for pid, documents in inputs.items():
+        prepared[pid] = []
+        for index, (pdf, source) in enumerate(documents):
+            kind = "maintext" if source["role"] == "article" else "supplement"
+            prepared[pid].extend(_pages(service, pdf, kind, index, source["pages"]))
+    manifest["description"] += " · PDFium page text + page images"
+    return attach_documents(manifest, prepared)
+
+
+def attach_documents(manifest, prepared):
     """Explicit per-paper prepared text + linked visual resources only."""
     expected = {c["case_id"] for c in manifest["cases"]}
     if set(prepared) != expected:
@@ -79,3 +103,34 @@ def attach_documents(service, manifest, prepared):
         case["documents"] = docs
     manifest["evaluation_only"] = False
     return Manifest.model_validate(manifest).model_dump()
+
+
+def _pages(service, path, kind, index, count):
+    """Text and full-page visuals preserve tables, vector plots and scanned pages."""
+    import io
+    import pypdfium2 as pdfium
+
+    name = f"{kind}-{index}.md"
+    blocks, docs = [], []
+    with pdfium.PdfDocument(path) as document:
+        if len(document) != count:
+            raise ValueError(f"Page count differs for {path.name}")
+        for n in range(count):
+            page = document[n]
+            try:
+                textpage = page.get_textpage()
+                text = textpage.get_text_bounded().replace("\x00", "").strip()
+                textpage.close()
+                # Include the document index in the basename used by vision tools.
+                image = f"pages/{name}/{kind}-{index}-p{n+1:03}.jpg"
+                buffer = io.BytesIO()
+                bitmap = page.render(scale=min(3, 2400/max(page.get_size())))
+                bitmap.to_pil().convert("RGB").save(buffer, "JPEG", quality=93, subsampling=0)
+                bitmap.close()
+                docs.append(dict(kind="resource", name=image, media_type="image/jpeg",
+                                 object=service.add_document(buffer.getvalue())))
+                blocks.append(f"## {kind} · page {n+1}\n\n{text}\n\n![Page {n+1}]({image})")
+            finally:
+                page.close()
+    return [dict(kind=kind, name=name, media_type="text/markdown",
+                 object=service.add_document("\n\n".join(blocks).encode("utf8"))), *docs]
